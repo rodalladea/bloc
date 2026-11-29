@@ -50,6 +50,8 @@ links have the base appearance. Compose the following classes with semantic HTML
 | --- | --- | --- |
 | Link styled as button | `ui-button` | Real destination; link remains a link |
 | Secondary / ghost button | `ui-button--secondary`, `ui-button--ghost` | Choose one main action per group |
+| Single choice | `select[data-ui-select]` | Supply a labeled single select with text options. The themed picker submits its value through the original control and supports arrow keys, type-ahead, Enter and Escape. |
+| Table actions | `ui-actions-trigger`, `ui-popup ui-actions-popup` | Connect a button to a unique auto popover using `popovertarget`. Use ordinary links for navigation. |
 | Field group | `ui-field` | Visible label and control association |
 | Confirmation checkbox | `ui-check` | Wrap the checkbox and its text in one clickable label |
 | Authenticator code | `ui-otp`, `ui-otp-slots` | Place six decorative spans in an `aria-hidden` grid followed by a single labeled one-time-code input |

@@ -3,16 +3,14 @@
 {% else if p.mfa_factors.is_empty() %}<div class="notice ui-notice" role="status">No second factor enrolled. Your account currently uses password-only protection.</div>
 {% else %}<p><span class="badge ui-badge ui-badge--positive">Protected</span></p>{% endif %}
 {% if !p.mfa_factors.is_empty() %}<div class="table-wrap ui-table-scroll" role="region" aria-label="Your factors" tabindex="0"><table class="ui-table factor-table"><thead><tr><th scope="col">Factor</th><th scope="col">Created / Last successful use (UTC)</th><th scope="col">Actions</th></tr></thead><tbody>{% for factor in p.mfa_factors %}<tr><td>{{ factor.label }}<br><small>{% if factor.kind == "totp" %}Authenticator app{% else %}Passkey or security key{% endif %}{% if factor.preferred %} · preferred{% endif %}{% if !factor.allowed %} · unavailable under current policy{% endif %}</small></td><td>{{ factor.created }}<br>{{ factor.used }}</td><td class="factor-actions">
-<details data-ui-dropdown>
-<summary class="ui-button ui-button--secondary" aria-label="Actions for {{ factor.label }}">
+<button type="button" class="ui-button--secondary ui-actions-trigger" popovertarget="actions-{{ factor.id }}" aria-label="Actions for {{ factor.label }}">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
-</summary>
-<div class="factor-actions-options">
-<a class="ui-button ui-button--ghost" href="{{ p.base }}/account/security/factors/{{ factor.id }}/label">Rename</a>
+</button>
+<div class="ui-popup ui-actions-popup" id="actions-{{ factor.id }}" popover>
+<a class="ui-button ui-button--ghost" autofocus href="{{ p.base }}/account/security/factors/{{ factor.id }}/label">Rename</a>
 {% if p.mfa_policy.mode.as_str() != "disabled" && factor.allowed %}<a class="ui-button ui-button--ghost" href="{{ p.base }}/account/security/reauthenticate?operation={% if factor.kind == "totp" %}totp{% else %}webauthn{% endif %}_replace:{{ factor.id }}">Replace</a>{% endif %}
 <a class="ui-button ui-button--ghost" href="{{ p.base }}/account/security/reauthenticate?operation=factor_remove:{{ factor.id }}">Remove</a>
 </div>
-</details>
 </td></tr>{% endfor %}</tbody></table></div>
 <div class="form-alternatives"><a class="ui-button ui-button--secondary" href="{{ p.base }}/account/security/preferred">Preferred verification method</a></div>{% endif %}
 {% if p.mfa_policy.mode.as_str() != "disabled" %}<div class="actions form-alternatives">{% if p.mfa_policy.allows("totp") %}{% if !p.mfa_has_totp %}<a class="ui-button ui-button--secondary" href="{{ p.base }}/account/security/reauthenticate?operation=totp_enroll">Set up authenticator app</a>{% endif %}{% endif %}{% if p.mfa_policy.allows("webauthn") %}<a class="ui-button ui-button--secondary" href="{{ p.base }}/account/security/reauthenticate?operation=webauthn_enroll">Add passkey or security key</a>{% endif %}</div>{% if p.mfa_policy.codes && !p.mfa_factors.is_empty() %}<section class="form-group"><div class="group-title"><h2>Recovery codes</h2><p>{{ p.mfa_unused_codes }} unused codes remaining</p></div><div class="actions security-group-actions"><a class="ui-button ui-button--secondary" href="{{ p.base }}/account/security/reauthenticate?operation=recovery_codes_regenerate">Generate new codes</a></div></section>{% endif %}{% endif %}

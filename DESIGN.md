@@ -60,7 +60,7 @@ menu and utility controls into the sidebar, retaining the approved colours.
 
 Use one quiet full-height navigation sidebar without a workspace header. Navigation and
 content share the theme's canvas, separated by thin rules. Avoid an inset,
-rounded application frame. Center settings in a restrained content column, with
+rounded application frame. Use the shared workspace content column for settings, with
 bordered groups, aligned field rows and a separate action footer. Keep controls
 compact and emphasize active navigation and focused inputs without heavy fills.
 
@@ -154,10 +154,13 @@ have visible labels, persistent guidance and adjacent error messages. Field focu
 uses a 3px neutral ring at 24% opacity with no additional outline or fill change;
 invalid input and textarea fields keep their semantic red border and use a
 16% error-colour ring. No custom
-input is required where a native control fits.
+input is required where a native control fits. Single-choice settings use the shared
+picker with a neutral surface, a chevron and a checkmark on the selected option.
 
 Tables span the workspace content width with subtle row dividers, muted headers
 and restrained hover fills. Do not enclose every data cell or section in a card.
+Row action menus float beside their trigger, outside the scroll surface, and open
+upward near the bottom edge. Opening a menu preserves row height.
 Lists retain semantic tables and a keyboard-accessible horizontal scroll region.
 Empty states supply a useful action and explain the real absence.
 
@@ -197,10 +200,10 @@ the page content.
 
 The overview has a directory entry, administrator account actions and compact
 installation details. It does not invent totals, charts or activity. Settings use
-a centered column up to 960px including gutters. Profile fields are organized in
+the same centered column as the directories, up to 1200px including gutters. Profile fields are organized in
 bordered rows: label/help on the left and input on the right at desktop widths,
 stacked below 1000px. Lifecycle controls and immutable metadata follow the profile.
-Directory creation forms fill the content column. Use 32–40px desktop content gutters,
+Directory creation forms fill the content column. Use 32px desktop content gutters,
 24px at intermediate sizes and 16px on mobile. Table overflow stays contained.
 
 ## Access screens
@@ -244,13 +247,12 @@ records current verification and any limits. Visual evidence lives in Drive.
 
 ## Frontend consistency refinement
 
-Public access keeps only the short brand headline beside the form. Internal forms
-retain a divider after the last field and breathing room before notices/actions.
+Public access keeps only the short brand headline beside the form. Internal forms use quiet dividers between neighboring fields. Spacing separates
+the final field or bordered panel from notices and actions.
 Login and recovery use stacked fields without dividers. All editable text fields
 include concise placeholders alongside their persistent visible labels.
-Overview and directories share a 1200px content container and
-40px/32px desktop padding; account security uses a narrower 960px container
-with 48px/40px desktop padding. Page headers have no bottom divider; tables stay within those gutters. Sidebar links have
+Every authenticated page shares a 1200px content container with 40px vertical
+and 32px horizontal desktop padding, including Authentication and My Account. Page headers have no bottom divider; tables stay within those gutters. Sidebar links have
 6px vertical separation and workspace dropdowns fit the sidebar width. The workspace dropdown offers Create realm directly. Manage realms lives
 under Settings in the sidebar; the list retains its contextual creation action.
 
@@ -271,7 +273,8 @@ Enhanced form submissions use a small neutral spinner inside the submitting
 button with an action-specific label. Keep the button geometry and rounded
 corners, disable repeat submission, and restore the label when a request fails.
 Avoid a second visible loading message below the button; retain a polite hidden
-status for assistive technology. Reduced motion uses a static indicator.
+status for assistive technology. Enhanced navigation uses a 2px progress line
+at the viewport top. Reduced motion uses a static indicator.
 
 ## Realm workspace navigation
 

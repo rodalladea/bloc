@@ -116,7 +116,7 @@ ORDERED_STATE_REGIONS = {
     ),
     'disabled': (
         '.ui-notice[role=status]',
-        '.factor-actions summary',
+        '.factor-actions button[popovertarget]',
         '.settings-actions a[href$="/account/profile"]',
     ),
     'loading': (
@@ -639,7 +639,7 @@ def account_journey(browser):
     screen(page, 'account', 'Account security', ['.ui-badge', '.ui-table-scroll', '.actions', 'section.form-group'], ['10 unused codes remaining'], 'workspace')
     factor = sql(f"SELECT id::text FROM bloc.realm_user_factor WHERE revoked_at IS NULL AND user_id='{USER}'")
     display_epoch = sql(f"SELECT factor_epoch::text FROM bloc.realm_user_mfa_state WHERE user_id='{USER}'")
-    page.locator('.factor-actions summary').click()
+    page.locator('.factor-actions button[popovertarget]').click()
     click(page, 'link', 'Rename')
     screen(page, 'label', 'Rename factor', ['[name=label]', 'button[type=submit]'], ['display name only'], 'workspace')
     page.locator('[name=label]').fill('Travel authenticator')
@@ -729,7 +729,8 @@ def policy_journey(browser):
     screen(page, 'policy', 'Authentication', ['#mfa-mode', 'input[name=mfa_totp_allowed]', 'input[name=mfa_webauthn_allowed]', 'input[name=mfa_recovery_codes_enabled]', 'input[name=mfa_admin_recovery_enabled]'], ['Two-factor authentication', 'Choose how people in Acme prove their identity after entering a password.'], 'workspace')
     shell_keyboard(page)
     assert page.locator('a[aria-current=page]').filter(has_text='Authentication').count() == 1
-    page.locator('[name=mfa_mode]').select_option('required')
+    page.get_by_role('combobox', name='Requirement', exact=True).click()
+    page.get_by_role('option', name='Required', exact=True).click()
     click(page, 'button', 'Review changes')
     screen(page, 'impact', 'Review policy change', ['#confirmation dl', '[name=administrator_password]', '[name=confirmed]', '#confirmation button[type=submit]'], ['Review policy change', 'Existing noncompliant sessions must sign in again.'], 'workspace')
     # Impact numbers are guarded database-derived counts for this disposable fixture.
@@ -1023,7 +1024,7 @@ def webauthn_journey(browser, secret):
     # Repeated enhanced navigation preserves a single shell and one active content root.
     page.goto(BASE + '/account/security')
     for _ in range(3):
-        menu = page.locator('.factor-actions summary').first
+        menu = page.locator('.factor-actions button[popovertarget]').first
         menu.focus()
         menu.press('Enter')
         expect(page.get_by_role('link', name='Rename', exact=True)).to_be_visible()

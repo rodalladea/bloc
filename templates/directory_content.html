@@ -1,4 +1,4 @@
-<main class="directory-page{% if !p.list %} directory-settings{% endif %}" id="content" tabindex="-1" hx-target="#content" hx-swap="outerHTML" hx-sync="#content:drop" hx-history="false" hx-boost="true">
+<main class="directory-page" id="content" tabindex="-1" hx-target="#content" hx-swap="outerHTML" hx-sync="#content:drop" hx-history="false" hx-boost="true">
 {% if !p.feedback.is_empty() %}<div class="notice ui-notice error ui-notice--error" role="alert" id="feedback" tabindex="-1">
 <p>{{ p.feedback }}</p>{% if !p.recovery.is_empty() %}<a href="{{ p.recovery }}">{{ p.recovery_label }}</a>{% endif %}</div>{% endif %}
 <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -114,5 +114,5 @@
 <dd>Unverified</dd>{% endif %}</dl>
 </section></aside>{% endif %}</div>
 {% if p.create %}<p class="help ui-help">{% if p.user %}Created users start active. No verification email is sent and no credentials are created.{% else %}Created realms start active. Duplicate names create independent directories.{% endif %}</p>{% endif %}
-{% endif %}{% endif %}<div id="directory-loading" class="notice ui-notice" role="status" hidden>Loading directory… Wait for the current request to finish.</div>
+{% endif %}{% endif %}<div id="directory-loading" class="ui-navigation-progress" role="status" hidden><span class="ui-sr-only">Loading page…</span></div>
 </main>

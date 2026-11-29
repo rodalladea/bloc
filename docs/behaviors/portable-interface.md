@@ -492,3 +492,31 @@ Browser coverage is in `tests/support/realm_authentication_browser.py`
 the keyboard drawer sequence in `realm_auth_c62`), and
 `tests/support/realm_mfa_browser.py::handoff`. Directory pagination is
 covered by `tests/realm_user_management.rs::directory_c13`, and directory header placement by `directory_screen_u1`.
+
+### interface-12: consistent settings controls and layout
+
+The requester reported an extra rule below the Profile panel, inconsistent
+workspace widths, native choice menus, expanding table rows and a loading
+message at the bottom of the page. This updates the footer and width decisions
+in interface-07.
+
+Given a signed-in user visiting Authentication, Users, Profile or Sessions,
+the heading and content share the workspace gutters. A gap separates the last
+panel from its actions. Internal boundaries still identify neighboring rows.
+
+Given a realm administrator reviewing the MFA requirement, opening the picker
+shows the current choice. Escape discards a highlighted choice. Enter or a click
+selects it for submission. The ordinary form works with scripting disabled.
+
+Given a factor in a horizontally scrollable table, its actions open above the
+page content and remain reachable with a keyboard. Opening the last row's
+menu preserves the row and scroll area's height.
+
+Given a pending navigation request, a slim progress line appears at the top.
+On submission the button shows progress. Both states clear when the response
+arrives or the request fails.
+
+The browser checks in `realm_auth_c62` cover workspace gutters, action footers,
+keyboard selection and pending navigation. `realm_mfa_account_browser` checks
+row height and that the open menu can receive a click outside the table with
+JavaScript disabled. The MFA policy journey submits through the enhanced picker.

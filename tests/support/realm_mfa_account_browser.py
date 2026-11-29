@@ -77,7 +77,16 @@ with sync_playwright() as pw:
     nojs.goto(BASE + '/account/security')
     expect(nojs.get_by_text('Existing factors are retained but do not protect sign-in.', exact=False)).to_be_visible()
     assert nojs.get_by_role('link', name='Add passkey or security key', exact=True).count() == 0
-    nojs.locator('.factor-actions summary').click()
+    row = nojs.locator('.factor-table tbody tr')
+    height = row.bounding_box()['height']
+    nojs.get_by_role('button', name='Actions for Personal laptop').click()
+    assert row.bounding_box()['height'] == height
+    popup = nojs.locator('.ui-actions-popup:popover-open')
+    assert popup.evaluate("""p => {
+        const r = p.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth &&
+            p.contains(document.elementFromPoint(r.left + 12, r.bottom - 12));
+    }""")
     expect(nojs.get_by_role('link', name='Replace', exact=True)).to_have_count(0)
     nojs.get_by_role('link', name='Rename', exact=True).click()
     nojs.get_by_label('Factor name', exact=True).fill('Renamed laptop')
@@ -91,7 +100,7 @@ with sync_playwright() as pw:
     nojs.get_by_role('button', name='Save preference', exact=True).click()
     nojs.wait_for_url(BASE + '/account/security')
     assert sql('SELECT factor_epoch FROM bloc.realm_user_mfa_state') == before
-    nojs.locator('.factor-actions summary').click()
+    nojs.locator('.factor-actions button[popovertarget]').click()
     nojs.get_by_role('link', name='Remove', exact=True).click()
     nojs.get_by_label('Current password', exact=True).fill(PASSWORD)
     nojs.get_by_role('button', name='Verify and continue', exact=True).click()
