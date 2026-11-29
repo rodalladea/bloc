@@ -200,7 +200,7 @@ installation details. It does not invent totals, charts or activity. Settings us
 a centered column up to 960px including gutters. Profile fields are organized in
 bordered rows: label/help on the left and input on the right at desktop widths,
 stacked below 1000px. Lifecycle controls and immutable metadata follow the profile.
-Creation forms remain at most 680px wide. Use 32–40px desktop content gutters,
+Directory creation forms fill the content column. Use 32–40px desktop content gutters,
 24px at intermediate sizes and 16px on mobile. Table overflow stays contained.
 
 ## Access screens

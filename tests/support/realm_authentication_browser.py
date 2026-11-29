@@ -111,7 +111,8 @@ def busy_lost_response(page):
     expect(page.locator('main')).to_have_attribute('aria-busy','true')
     button=page.get_by_role('button',name='Saving…',exact=True)
     expect(button).to_be_disabled()
-    expect(page.locator('.working')).to_be_visible()
+    expect(button).to_have_attribute('aria-busy', 'true')
+    expect(page.locator('.working')).to_have_text('Saving…')
     assert len(pending)==1
     request=pending[0].request
     response=runtime_request(page,urlparse(request.url).path,headers=request.all_headers(),body=request.post_data);assert response[0]==200
@@ -171,12 +172,54 @@ def measured_table(page,admin):
             assert actual['wrapper']['borderTopWidth']=='1px' and actual['wrapper']['borderTopStyle']=='solid'
             assert float(actual['wrapper']['borderRadius'].removesuffix('px'))>0
             if width==390:assert actual['overflow'],'table must scroll inside its wrapper at mobile width'
-    for p in [page,admin]:p.set_viewport_size({'width':1440,'height':1000})
+    for p in [page, admin]:
+        region = p.get_by_role('region').filter(has=p.locator('table'))
+        if p == page:
+            badge = region.get_by_text('Current session', exact=True)
+            assert badge.bounding_box()['x'] + badge.bounding_box()['width'] <= region.bounding_box()['x'] + region.bounding_box()['width']
+        region.focus()
+        region.press('ArrowRight')
+        expect(region).not_to_have_js_property('scrollLeft', 0)
+        p.set_viewport_size({'width':1440,'height':1000})
+
+def signin_help(page):
+    summary = page.locator('.ui-disclosure > summary').filter(has_text='Having trouble signing in?')
+    instructions = page.get_by_text('If browser state prevents sign-in', exact=False)
+    expect(instructions).to_be_hidden()
+    summary.focus()
+    summary.press('Enter')
+    expect(instructions).to_be_visible()
+    expect(summary).to_be_focused()
+    summary.press('Space')
+    expect(instructions).to_be_hidden()
+
+
+def password_visibility(page):
+    toggle = page.get_by_role('checkbox', name='Show password', exact=True)
+    password = page.locator('input[name=password]')
+    password.fill('0123 example')
+    toggle.check()
+    expect(password).to_have_attribute('type', 'text')
+    expect(password).to_have_value('0123 example')
+    toggle.uncheck()
+    expect(password).to_have_attribute('type', 'password')
+    expect(password).to_have_value('0123 example')
 
 def capture(page,state):
     expect(page.locator('main')).to_have_attribute('data-state',state)
     expect(page.locator('main h1')).to_be_visible()
     expect(page.locator('main h1')).to_have_text(HEADINGS[state])
+    if state in ('settings-invalid', 'policy-error'):
+        expect(page.locator('[aria-invalid=true]')).to_be_focused()
+        expect(page.locator('#feedback')).to_have_count(0)
+    if state == 'issue-activation':
+        expect(page.locator('.heading .intro')).to_have_text('pending@example.test')
+    if state == 'link-entry':
+        expect(page.locator('input[name=code]')).to_have_attribute('autocomplete', 'off')
+        expect(page.get_by_role('checkbox', name='Show password')).to_have_count(0)
+    if state in ('issue', 'issue-activation', 'activation-output', 'link-output'):
+        breadcrumb = page.get_by_role('navigation', name='Breadcrumb')
+        expect(breadcrumb.get_by_role('link', name='User details')).to_have_attribute('href', f'/admin/realms/{REALM}/users/{USER}')
     seen.add(state)
     target=os.environ.get('BLOC_REALM_BROWSER_EVIDENCE') or os.environ.get('BLOC_DIRECTORY_BROWSER_EVIDENCE')
     for width in [1440,390]:
@@ -291,7 +334,7 @@ with sync_playwright() as pw:
     reset_limits();page.goto(BASE+'/register');capture(page,'registration');register(page,'pending@example.test');capture(page,'registration-error');assert 'already exists' not in page.locator('main').inner_text()
     register(page,'browser@example.test','short');capture(page,'policy-error');assert page.locator('[name=password]').input_value()==''
     register(page,'browser@example.test');page.wait_for_url(BASE+'/login?registered=1');capture(page,'success')
-    page.goto(BASE+'/login');capture(page,'login');fields(page,{'email':'browser@example.test','password':'an incorrect password'});submit(page,'Sign in');capture(page,'login-error')
+    page.goto(BASE+'/login');capture(page,'login');signin_help(page);password_visibility(page);fields(page,{'email':'browser@example.test','password':'an incorrect password'});submit(page,'Sign in');capture(page,'login-error')
     page.goto(BASE+'/login?expired=1');capture(page,'expired');page.goto(BASE+'/login?help=1');capture(page,'forgot')
     code,link=issue(admin,'activation');reset_limits();page.goto(link);expect(page.locator('[name=code]')).to_have_value(code);assert page.url==BASE+'/activate';capture(page,'link-entry');assert code not in page.evaluate('JSON.stringify(localStorage)+JSON.stringify(sessionStorage)');submit(page,'Continue');page.wait_for_url(BASE+'/activate');capture(page,'activation');bound_password(page);page.wait_for_url(BASE+'/login?activated=1')
     code,link=issue(admin,'reset');reset_limits();page.goto(link);submit(page,'Continue');page.wait_for_url(BASE+'/reset-password');capture(page,'reset');bound_password(page,'a replacement synthetic password');page.wait_for_url(BASE+'/login?reset=1');capture(page,'reset-success')
@@ -311,7 +354,22 @@ with sync_playwright() as pw:
     busy_lost_response(page)
     loading_navigation(page)
     # Real keyboard drawer behavior at mobile dimensions.
-    page.set_viewport_size({'width':390,'height':844});toggle=page.get_by_role('button',name='Navigation menu');toggle.click();expect(toggle).to_have_attribute('aria-expanded','true');assert page.locator('.workspace').evaluate('e=>e.inert');page.keyboard.press('Escape');expect(toggle).to_have_attribute('aria-expanded','false');expect(toggle).to_be_focused()
+    page.set_viewport_size({'width':390,'height':844})
+    toggle = page.get_by_role('button', name='Navigation menu')
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    assert page.locator('.workspace').evaluate('e => e.inert')
+    appearance = page.locator('.appearance-menu > summary')
+    appearance.click()
+    page.keyboard.press('Escape')
+    expect(appearance).to_be_focused()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    page.keyboard.press('Escape')
+    expect(toggle).to_be_focused()
+    toggle.click()
+    page.get_by_role('button', name='Close menu', exact=True).click()
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
+    expect(toggle).to_be_focused()
     history_authority(page,browser)
     reset_limits();sql("INSERT INTO bloc.realm_admission_bucket(scope,subject_digest,admitted_at,expires_at) VALUES('public_work',decode(repeat('00',32),'hex'),array_fill(clock_timestamp(),ARRAY[20]),clock_timestamp()+interval '2 minutes')")
     page.goto(BASE+'/login');fields(page,{'email':'browser@example.test','password':'another synthetic password'});submit(page,'Sign in');capture(page,'throttled')
@@ -328,6 +386,7 @@ with sync_playwright() as pw:
     plain.locator('tbody tr').filter(has_text='Current session').get_by_role('link',name='End session').click();submit(plain,'End session');plain.wait_for_url(BASE+'/login')
     login(plain,email='nojs@example.test',password='a native replacement password')
     plain.get_by_label('Account menu',exact=True).click();submit(plain,'Sign out');plain.wait_for_url(BASE+'/login')
+    signin_help(plain)
     # No-JavaScript access-code transport is a native POST, with no secret query.
     native_admin=nojs.new_page();nojs.add_cookies(admin_context.cookies());native_admin.goto(ADMIN+'/authentication');native_admin.locator('[name=activation_ttl_seconds]').fill('2');submit(native_admin,'Review changes');native_admin.wait_for_url(ADMIN+'/authentication?saved=1')
     code,link=issue(native_admin,'reset');reset_limits();plain.goto(BASE+'/reset-password');plain.locator('[name=code]').fill(code);submit(plain,'Continue');plain.wait_for_url(BASE+'/reset-password');bound_password(plain,'a nojavascript reset password');plain.wait_for_url(BASE+'/login?reset=1')

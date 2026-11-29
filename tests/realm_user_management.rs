@@ -688,6 +688,18 @@ check!(directory_c13, f, b, {
     assert_eq!(h.matches("<tr data-record=").count(), 50);
     let (_, last, _) = b.request("GET", &next(&h), &[]).await;
     assert_eq!(last.matches("<tr data-record=").count(), 1);
+    assert!(h.contains("50 realms on this page"));
+    assert!(last.contains("1 realm on this page"));
+    assert!(last.contains(r#"href="/admin/realms">First page</a>"#));
+    let (_, end, _) = b
+        .request(
+            "GET",
+            &format!("/admin/realms?cursor={}.{REALM}", i64::MAX),
+            &[],
+        )
+        .await;
+    assert!(end.contains("No more realms"));
+    assert!(!end.contains("No realms yet"));
     for i in 1..=50 {
         let id = format!("00000000-0000-4000-8000-{i:012}");
         assert!(h.contains(&id));

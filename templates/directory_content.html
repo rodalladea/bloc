@@ -3,28 +3,30 @@
 <p>{{ p.feedback }}</p>{% if !p.recovery.is_empty() %}<a href="{{ p.recovery }}">{{ p.recovery_label }}</a>{% endif %}</div>{% endif %}
 <nav class="breadcrumbs" aria-label="Breadcrumb">
 <a href="/admin?installation=1" hx-boost="false">Installation</a>
-<span>/</span>
-<a href="/admin/realms" hx-boost="false">Realms</a>{% if !p.hidden %}{% if p.user %}<span>/</span>
-<a href="{{ p.realm_path }}/users" hx-boost="false">{{ p.realm.name }}</a>
-<span>/</span>
-<a href="{{ p.list_path }}">Users</a>{% endif %}{% if !p.list %}<span>/</span>
-<span>{% if p.create %}Create{% else if p.user %}User details{% else %}Realm details{% endif %}</span>{% endif %}{% endif %}</nav>
+<span aria-hidden="true">/</span>
+{% if p.list && !p.user && !p.hidden %}<span aria-current="page">Realms</span>{% else %}<a href="/admin/realms" hx-boost="false">Realms</a>{% endif %}
+{% if !p.hidden %}
+  {% if p.user %}<span aria-hidden="true">/</span><a href="{{ p.realm_path }}" hx-boost="false">{{ p.realm.name }}</a>
+  <span aria-hidden="true">/</span>{% if p.list %}<span aria-current="page">Users</span>{% else %}<a href="{{ p.list_path }}">Users</a>{% endif %}{% endif %}
+  {% if !p.list %}<span aria-hidden="true">/</span><span aria-current="page">{% if p.create %}Create{% else if p.user %}User details{% else %}Realm details{% endif %}</span>{% endif %}
+{% endif %}</nav>
 {% if !p.hidden && p.user %}<section class="context" aria-label="Realm context">
 <p>
 <strong>Realm: {{ p.realm.name }}</strong> <span class="badge ui-badge {% if p.realm.status == "active" %}active ui-badge--positive{% endif %}">{% if p.realm.status == "active" %}Active{% else %}Suspended{% endif %}</span>
 </p>
 <p class="mono ui-mono">{{ p.realm.id }}</p>{% if p.realm.status == "suspended" %}<p>This realm is suspended. You can still manage its users. User statuses are unchanged.</p>{% endif %}</section>{% endif %}
-<div class="heading">
+<div class="heading{% if p.list %} directory-list-heading{% endif %}">
 <div>
 <h1 tabindex="-1">{{ p.title }}</h1>
-<p class="intro">{{ p.intro }}</p>{% if !p.hidden && !p.user && !p.list && !p.create %}<p class="mono ui-mono">{{ p.record.id }} <span class="badge ui-badge {% if p.record.status == "active" %}active ui-badge--positive{% endif %}">{% if p.record.status == "active" %}Active{% else %}Suspended{% endif %}</span>
+{% if !p.intro.is_empty() %}<p class="{% if !p.hidden && p.user && !p.list && !p.create %}record-identity{% else %}intro{% endif %}">{{ p.intro }}</p>{% endif %}{% if !p.hidden && !p.user && !p.list && !p.create %}<p class="mono ui-mono">{{ p.record.id }} <span class="badge ui-badge {% if p.record.status == "active" %}active ui-badge--positive{% endif %}">{% if p.record.status == "active" %}Active{% else %}Suspended{% endif %}</span>
 </p>{% endif %}</div>{% if !p.hidden && p.list && (!p.rows.is_empty() || !p.feedback.is_empty()) %}<a class="button ui-button" href="{{ p.list_path }}/new">{% if p.user %}Create user{% else %}Create realm{% endif %}</a>{% else if !p.hidden && !p.user && !p.list && !p.create %}<a class="button ui-button" href="{{ p.realm_path }}/users" hx-boost="false">View users <span aria-hidden="true">→</span></a>{% endif %}</div>
 {% if !p.hidden %}
 {% if p.list %}{% if p.feedback.is_empty() %}{% if p.rows.is_empty() %}<section class="panel ui-panel empty">
 <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 8h-6a2 2 0 0 1-1.6-.8l-1.8-2.4A2 2 0 0 0 8 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2H3"/></svg></span>
+{% if p.continued %}<h2>No more {% if p.user %}users{% else %}realms{% endif %}</h2><p>You’ve reached the end of this directory.</p><a class="ui-button ui-button--secondary" href="{{ p.list_path }}">First page</a>{% else %}
 <h2>{% if p.user %}No users yet{% else %}No realms yet{% endif %}</h2>
 <p>{% if p.user %}Create the first user in this realm. New directory users need an activation link before signing in.{% else %}Create an independent directory to start managing users.{% endif %}</p>
-<a class="button ui-button" href="{{ p.list_path }}/new">{% if p.user %}Create user{% else %}Create realm{% endif %}</a>
+<a class="button ui-button" href="{{ p.list_path }}/new">{% if p.user %}Create user{% else %}Create realm{% endif %}</a>{% endif %}
 </section>{% else %}<div class="table-wrap ui-table-scroll" role="region" aria-label="{% if p.user %}Realm users{% else %}Realms{% endif %}" tabindex="0">
 <table class="ui-table">
 <thead>
@@ -45,7 +47,7 @@
 </table>
 </div>
 <div class="pagination">
-<span class="help ui-help">{% if p.user %}Users in this realm{% else %}Realms{% endif %} · up to 50 per page</span>{% if !p.next.is_empty() %}<a class="button ui-button secondary ui-button--secondary" rel="next" href="{{ p.next }}">Next page →</a>{% endif %}</div>{% endif %}{% endif %}
+<span class="help ui-help">{{ p.rows.len() }} {% if p.user %}user{% else %}realm{% endif %}{% if p.rows.len() != 1 %}s{% endif %} on this page</span>{% if p.continued %}<a class="text-link" href="{{ p.list_path }}">First page</a>{% endif %}{% if !p.next.is_empty() %}<a class="button ui-button secondary ui-button--secondary" rel="next" href="{{ p.next }}">Next page →</a>{% endif %}</div>{% endif %}{% endif %}
 {% else %}
 <div class="{% if p.create %}form{% else %}grid{% endif %}">
 <div>
@@ -66,7 +68,7 @@
 <label for="name">Realm name</label>
 <input id="name" placeholder="e.g. Acme" name="name" value="{% if !p.create || !p.record.name.is_empty() %}{{ p.record.name }}{% endif %}" aria-describedby="name-help{% if p.invalid == "name" %} name-error{% endif %}" {% if p.invalid == "name" %}aria-invalid="true" autofocus{% endif %}>
 <p id="name-help" class="help ui-help">1–128 characters, up to 512 UTF-8 bytes. Names do not need to be unique.</p>{% if p.invalid == "name" %}<p id="name-error" class="field-error ui-field-error">{{ p.error }}</p>{% endif %}</div>{% endif %}
-{% if p.user && !p.create %}<div class="field ui-field"><label><input type="checkbox" name="email_confirmed" value="true"> Confirm email change: end current sessions and access links. The new address remains unverified.</label></div>{% endif %}
+{% if p.user && !p.create %}<div class="field ui-field email-confirmation"><label class="ui-check"><input type="checkbox" name="email_confirmed" value="true"> Confirm email change: end current sessions and access links. The new address remains unverified.</label></div>{% endif %}
 <div class="actions">
 <button type="submit" data-pending-label="{% if p.create %}{% if p.user %}Creating user…{% else %}Creating realm…{% endif %}{% else %}Saving changes…{% endif %}">{% if p.create %}{% if p.user %}Create user{% else %}Create realm{% endif %}{% else %}Save changes{% endif %}</button>
 <a class="ui-button ui-button--secondary" href="{% if p.create %}{{ p.list_path }}{% else %}{{ p.detail_path }}{% endif %}">Cancel</a>
@@ -74,7 +76,7 @@
 <p class="working ui-sr-only" role="status" hidden>Saving… Wait for a result before submitting again.</p>
 </form>
 </section>
-{% if !p.create %}<section class="panel ui-panel"><h2>{% if p.user %}User access{% else %}Authentication{% endif %}</h2><a class="ui-button" hx-boost="false" href="{{ p.detail_path }}/{% if p.user %}access-links{% else %}authentication{% endif %}">{% if p.user %}Manage user access{% else %}Authentication settings{% endif %}</a>{% if p.user %}<p><a href="{{ p.detail_path }}/mfa-recovery" hx-boost="false">Factor recovery</a></p>{% endif %}{% if !p.user %}<p><a href="/realms/{{ p.realm.id }}/login" hx-boost="false">Public realm sign-in</a></p>{% endif %}</section>{% endif %}
+{% if !p.create %}<section class="panel ui-panel"><h2>{% if p.user %}User access{% else %}Authentication{% endif %}</h2><div class="actions"><a class="ui-button" hx-boost="false" href="{{ p.detail_path }}/{% if p.user %}access-links{% else %}authentication{% endif %}">{% if p.user %}Manage user access{% else %}Authentication settings{% endif %}</a>{% if p.user %}<a class="text-link" href="{{ p.detail_path }}/mfa-recovery" hx-boost="false">Factor recovery</a>{% endif %}{% if !p.user %}<a class="text-link" href="/realms/{{ p.realm.id }}/login" hx-boost="false">Public realm sign-in</a>{% endif %}</div></section>{% endif %}
 {% if !p.create %}<section class="panel ui-panel" {% if p.confirm %}id="confirmation" tabindex="-1"{% endif %}>{% if p.confirm %}<h2>{% if p.status == "active" %}Reactivate{% else %}Suspend{% endif %} this {% if p.user %}user{% else %}realm{% endif %}?</h2>
 <p>{% if p.user %}Only this user’s directory status will change. Realm status stays unchanged.{% else if p.status == "active" %}The realm will become active. Individually suspended users will remain suspended.{% else %}The realm will become suspended. Individual user statuses will remain unchanged.{% endif %}</p>
 <p class="mono ui-mono">{{ p.record.id }}</p>

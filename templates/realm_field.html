@@ -1,1 +1,9 @@
-<div class="ui-field{% if p.protected %} ui-field--row{% endif %}"><label for="{{ f.name }}">{{ f.label }}</label><input id="{{ f.name }}" name="{{ f.name }}" type="{{ f.kind }}" value="{{ f.value }}" placeholder="{% if p.state == "login-canceled" && f.name == "email" %}you@example.com{% else if p.state == "login-canceled" && f.name == "password" %}Enter your password{% else %}{{ f.label }}{% endif %}" autocomplete="{{ f.autocomplete }}" aria-describedby="{{ f.name }}-help{% if !f.error.is_empty() %} {{ f.name }}-error{% endif %}" {% if !f.error.is_empty() %}aria-invalid="true"{% endif %}><p class="ui-help" id="{{ f.name }}-help">{{ f.help }}</p>{% if !f.error.is_empty() %}<p class="ui-field-error" id="{{ f.name }}-error">{{ f.error }}</p>{% endif %}</div>
+<div class="ui-field{% if p.protected %} ui-field--row{% endif %}">
+  <label for="{{ f.name }}">{{ f.label }}</label>
+  <input id="{{ f.name }}" name="{{ f.name }}" type="{{ f.kind }}" value="{{ f.value }}"
+    placeholder="{{ f.placeholder() }}" autocomplete="{{ f.autocomplete }}"
+    {% if !f.error.is_empty() %}aria-invalid="true" autofocus aria-describedby="{{ f.name }}-error{% if !f.help.is_empty() %} {{ f.name }}-help{% endif %}"
+    {% else if !f.help.is_empty() %}aria-describedby="{{ f.name }}-help"{% endif %}>
+  {% if !f.help.is_empty() %}<p class="ui-help" id="{{ f.name }}-help">{{ f.help }}</p>{% endif %}
+  {% if !f.error.is_empty() %}<p class="ui-field-error" id="{{ f.name }}-error">{{ f.error }}</p>{% endif %}
+</div>

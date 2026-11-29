@@ -17,7 +17,7 @@ use subtle::ConstantTimeEq;
 struct Page {
     workspace: crate::workspace::Workspace,
     title: String,
-    intro: &'static str,
+    intro: String,
     list_path: String,
     detail_path: String,
     realm_path: String,
@@ -32,6 +32,7 @@ struct Page {
     creation: String,
     version: String,
     next: String,
+    continued: bool,
     feedback: String,
     recovery: String,
     recovery_label: &'static str,
@@ -48,7 +49,7 @@ impl Page {
         Self {
             workspace: crate::workspace::Workspace::default(),
             title: "Directory access".into(),
-            intro: "",
+            intro: String::new(),
             list_path: "/admin/realms".into(),
             detail_path: String::new(),
             realm_path: String::new(),
@@ -63,6 +64,7 @@ impl Page {
             creation: String::new(),
             version: String::new(),
             next: String::new(),
+            continued: false,
             feedback: String::new(),
             recovery: "/admin/realms".into(),
             recovery_label: "Back to realms",
@@ -450,23 +452,20 @@ async fn handle(app: &Application, request: Request) -> Response {
     } else {
         p.realm.name.clone()
     };
-    p.intro = if p.list {
-        if p.user {
-            "Independent users belonging to this realm. New directory records need activation before sign-in."
-        } else {
-            "Independent directories managed by the installation administrator."
-        }
-    } else if p.create {
+    p.intro = if p.list && is_get {
+        ""
+    } else if p.create || p.list {
         if p.user {
             "Add an independent user to this realm."
         } else {
             "Give this directory a name. Its identity stays fixed when the name changes."
         }
     } else if p.user {
-        "Manage the profile and directory status. Ownership and user ID stay fixed."
+        p.record.email.as_str()
     } else {
         "Manage this directory’s name, users and status."
-    };
+    }
+    .into();
     p.combined = match (p.realm.status.as_str(), p.record.status.as_str()) {
         ("suspended", "suspended") => "Realm suspended and user suspended",
         ("suspended", _) => "Realm suspended",
@@ -504,6 +503,7 @@ async fn handle(app: &Application, request: Request) -> Response {
             } else {
                 None
             };
+            p.continued = cursor.is_some();
             let result = if p.user {
                 app.storage
                     .directory_users(&session, realm_id.unwrap_or(""), None, cursor)

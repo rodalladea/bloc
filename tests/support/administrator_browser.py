@@ -94,6 +94,8 @@ with sync_playwright() as p:
         submit(page,'Sign in')
         validation_result(page,mode=='validation')
     login(page)
+    page.goto(origin+'/admin?installation=1')
+    expect(page.locator('main').get_by_role('link', name='Create realm')).to_have_attribute('href','/admin/realms/new')
     expect(page.locator('.account-email')).to_have_text('Owner@example.test')
     expect(page.get_by_text('Installation administrator',exact=True)).to_be_visible()
     if mode=='validation':

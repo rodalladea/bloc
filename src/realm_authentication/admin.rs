@@ -266,7 +266,7 @@ async fn admin_handle(
             "issue-activation"
         };
         p.title = "User access".into();
-        p.intro = format!("{} · {}", u.display_name, u.email);
+        p.intro = u.user_label();
         p.version = u.version;
         p.hidden = u.status != "active" || realm.status != "active";
         if p.hidden {

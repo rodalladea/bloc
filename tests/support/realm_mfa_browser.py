@@ -92,7 +92,7 @@ ORDERED_STATE_REGIONS = {
     ),
     'required-remove': (
         '.ui-notice[role=status]',
-        ':scope > a[href$="/account/security"]',
+        '.settings-actions a[href$="/account/security"]',
     ),
     'cancel': (
         '#feedback.ui-notice',
@@ -354,6 +354,28 @@ def check_order(page, selectors):
     }''', selectors), 'approved content arrangement: ' + ', '.join(selectors)
 
 
+def check_code_entry(page):
+    field = page.get_by_role('textbox', name=re.compile(r'^(Authentication|Confirmation) code$'))
+    field.fill('')
+    field.press_sequentially('042719')
+    expect(field).to_have_value('042719')
+    assert field.evaluate("""input => {
+        const group = input.closest('.ui-otp');
+        const bounds = group.getBoundingClientRect();
+        const slots = [...group.querySelectorAll('.ui-otp-slots > span')];
+        return group.scrollLeft === 0 && input.scrollLeft === 0 && slots.length === 6 &&
+            slots.every(slot => {
+                const rect = slot.getBoundingClientRect();
+                return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+            }) && getComputedStyle(group).outlineStyle === 'none';
+    }"""), 'completing the code must keep all six slots in place'
+    field.press('ArrowLeft')
+    field.press('Backspace')
+    field.press('0')
+    expect(field).to_have_value('042709')
+    field.fill('')
+
+
 def screen(page, state, heading, selectors=(), text=(), layout='public'):
     # Register secrets before any assertion can emit a browser accessibility snapshot.
     for selector in ('#recovery-codes', '#setup-key', '#access-code', '#access-link', 'input[name=code]'):
@@ -409,6 +431,12 @@ def screen(page, state, heading, selectors=(), text=(), layout='public'):
             if layout == 'public':
                 introduction = page.locator('.access-introduction')
                 assert introduction.is_visible() == (width >= 900)
+            if state in ('totp', 'challenge'):
+                check_code_entry(page)
+            if state == 'methods':
+                choices = page.locator('.verification-methods a')
+                assert choices.count() > 0
+                assert all(link.bounding_box()['height'] >= 44 for link in choices.all())
             if state == 'totp':
                 assert page.evaluate('''width=>{
                   const qr=document.querySelector('.ui-setup-secret img').getBoundingClientRect();
@@ -466,7 +494,11 @@ def handoff(page, lost=False, javascript=True, resume_secret=None):
     assert sessions() == 0
     assert page.locator('form.ui-recovery-handoff').get_attribute('hx-boost') == 'false'
     assert page.evaluate('JSON.parse(document.querySelector(\'meta[name="htmx-config"]\').content).historyCacheSize') == 0
-    screen(page, 'codes', 'Save your recovery codes', ['#recovery-codes', '[data-ui-copy-codes]', '[data-ui-download-codes]', '[name=saved]', 'a[href$="recovery-codes/replace"]', 'button[type=submit]'])
+    copy_controls = ['[data-ui-copy-codes]', '[data-ui-download-codes]']
+    if not javascript:
+        for selector in copy_controls:
+            expect(page.locator(selector)).to_be_hidden()
+    screen(page, 'codes', 'Save your recovery codes', ['#recovery-codes', *(copy_controls if javascript else []), '[name=saved]', '.ui-recovery-handoff button[type=submit]', 'a[href$="recovery-codes/replace"]'])
     if javascript:
         # Clipboard is an external browser capability; stub its boundary and verify exact payload.
         page.evaluate("()=>{window.__copied=null; navigator.clipboard.writeText=async value=>{window.__copied=value};}")

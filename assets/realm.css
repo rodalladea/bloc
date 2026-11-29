@@ -13,7 +13,7 @@
 .inline-confirm{margin:24px 0;padding:24px;border:1px solid var(--hairline);border-radius:var(--ui-radius)}
 .info-grid{padding:20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.info-grid dt,.info-grid dd{margin:0}
 .readonly{padding:12px 0;overflow-wrap:anywhere}.below{margin-top:20px}
-@media(min-width:1000px){.form-group .ui-field--row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 24px}.form-group .ui-field--row label{grid-column:1;grid-row:1}.form-group .ui-field--row>.ui-help{grid-column:1;grid-row:2}.form-group .ui-field--row>input,.form-group .ui-field--row>.setting-control,.form-group .ui-field--row>.readonly{grid-column:2;grid-row:1 / span 2}.form-group .ui-field--row>.ui-field-error{grid-column:2}}
+@media(min-width:1000px){.form-group .ui-field--row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 24px}.form-group .ui-field--row label{grid-column:1;grid-row:1}.form-group .ui-field--row>.ui-help{grid-column:1;grid-row:2}.form-group .ui-field--row>select,.form-group .ui-field--row>input,.form-group .ui-field--row>.setting-control,.form-group .ui-field--row>.readonly{grid-column:2;grid-row:1 / span 2}.form-group .ui-field--row>.ui-field-error{grid-column:2}}
 
 .account-context,.public-realm,.inline-confirm { overflow-wrap:anywhere; }
 .form-group .ui-field--row > * { min-width:0; }
@@ -67,3 +67,19 @@
 }
 
 .security-group-actions { justify-content:flex-end; padding:16px 20px; }
+
+.verification-methods {
+  display: grid;
+  justify-content: stretch;
+  gap: 4px;
+}
+.access-page .verification-methods > a { justify-content: flex-start; font-size: 16px; }
+.form-group fieldset {
+  min-inline-size: 0; margin: 0; padding: 0 20px 16px;
+  border: 0; border-bottom: 1px solid var(--hairline);
+}
+.form-group legend { padding: 16px 0 4px; color: var(--ink); font-weight: 500; }
+.form-group fieldset .check-row { margin: 0; padding: 8px 0; min-height: 44px; border: 0; }
+
+.account-context.breadcrumbs { font-size: 12px; }
+.form-group h2[id] { scroll-margin-top: 20px; }
