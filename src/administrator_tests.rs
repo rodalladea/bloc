@@ -20,6 +20,7 @@ fn interface_theme_picker_is_only_available_inside_the_application() {
         let page = Page::new(path);
         let html = Full { page: &page }.render().unwrap();
         assert!(html.contains("href=\"/assets/ui.css\""));
+        assert!(html.contains(r#"rel="icon" type="image/svg+xml" href="/assets/favicon.svg""#));
         assert!(html.contains("src=\"/assets/ui.js\""));
         if path != "/admin" && path != "/admin/password" {
             assert!(!html.contains("aria-label=\"Appearance\""));

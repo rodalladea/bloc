@@ -520,3 +520,15 @@ The browser checks in `realm_auth_c62` cover workspace gutters, action footers,
 keyboard selection and pending navigation. `realm_mfa_account_browser` checks
 row height and that the open menu can receive a click outside the table with
 JavaScript disabled. The MFA policy journey submits through the enhanced picker.
+
+### interface-13: identify bloc in browser tabs
+
+The requester asked for a favicon in the browser tab.
+
+Given a full sign-in, administration, directory or realm account page,
+when the browser loads it, then the page declares the same bloc icon and the
+local asset responds with an SVG image.
+
+`interface_theme_picker_is_only_available_inside_the_application` checks the
+administrator page shells. `tests/http.rs::serves_local_assets_and_health`
+checks the icon response. The directory and realm shells use the same include.
