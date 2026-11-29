@@ -5,6 +5,12 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.7.5 - 2026-11-29
+
+### Changed
+
+- Organize server modules, templates, and tests by responsibility.
+
 ## 0.7.4 - 2026-11-29
 
 ### Added
