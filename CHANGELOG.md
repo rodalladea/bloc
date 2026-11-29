@@ -5,6 +5,8 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.7.4 - 2026-11-29
+
 ### Added
 
 - Show the bloc icon in browser tabs.
