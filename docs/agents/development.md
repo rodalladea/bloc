@@ -8,11 +8,18 @@ provider interfaces, or fake protocol implementations.
 
 - `src/main.rs`: environment configuration, tracing, listener, shutdown.
 - `src/lib.rs`: configured production assembly entry point and response policy.
-- `src/administrator.rs`: built-in administrator routes and pages.
+- `src/administrator/` handles installation access, form checks and page rendering.
+- `src/directory/` handles directory reads, form submissions and record views.
+- `src/realm_authentication/` handles realm sign-in, account management and MFA flows.
+- `src/storage/` contains schema checks, migrations and guarded PostgreSQL operations.
+- `src/assets.rs` serves the embedded styles and scripts.
 - `src/request_security.rs`, `src/credentials.rs`: ingress/form and credential rules.
-- `templates/`: autoescaped Askama HTML, embedded and checked at compile time.
+- `templates/` groups autoescaped, compile-time Askama templates by feature.
+  Shared navigation and appearance controls live in `templates/shared/`.
 - `assets/`: styles and pinned third-party browser assets.
-- `tests/`: observable HTTP behavior.
+- `tests/` contains integration targets. Their subdirectories group proofs by subject.
+  The targets include those proofs at the crate root so the storage runner can select
+  them by exact name. Browser and database helpers live in `tests/common/`.
 - `docs/`: architecture, roadmap, decisions, and contributor/agent guidance.
 
 As features grow, extract cohesive modules before considering workspace crates.

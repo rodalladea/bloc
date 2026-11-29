@@ -66,7 +66,7 @@ in this record remain applicable.
 
 | Scenario | Delivery / coverage | Evidence |
 | --- | --- | --- |
-| dashboard-01 | Implemented; verified on PostgreSQL 17 and 18 | `src/administrator_tests.rs`: `dashboard_navigation_and_actions`; `tests/administrator_access.rs`: `administration_home`, `browser_preview`; manual overview visual review at 1280px and 375px |
+| dashboard-01 | Implemented; verified on PostgreSQL 17 and 18 | `src/administrator/tests.rs`: `dashboard_navigation_and_actions`; `tests/administrator_access.rs`: `administration_home`, `browser_preview`; manual overview visual review at 1280px and 375px |
 | dashboard-02 | Implemented; verified on PostgreSQL 17 and 18 | `dashboard_navigation_stays_out_of_public_access_forms`; `tests/administrator_access.rs`: `browser_preview`; `tests/realm_user_management.rs`: `directory_browser_interactions`, `directory_screen_t3` |
 | dashboard-03 | Implemented; verified on PostgreSQL 17 and 18 | `tests/administrator_access.rs`: `browser_preview`, `browser_no_javascript`, `browser_validation`, `browser_loading_network`, `browser_session_expiry`; `tests/realm_user_management.rs`: `directory_screen_t1`, `directory_screen_t2`, `directory_screen_t3`, `directory_screen_u1`, `directory_screen_u2`, `directory_screen_u3`, `directory_browser_interactions` |
 

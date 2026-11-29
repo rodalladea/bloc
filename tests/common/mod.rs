@@ -1,5 +1,7 @@
 #![allow(dead_code)]
+pub mod browser;
 mod mfa;
+pub mod realm;
 
 use bloc::storage::Storage;
 use sqlx::{

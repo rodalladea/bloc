@@ -7,7 +7,7 @@ pub(super) async fn start(
     bearer: &[u8; 32],
     browser: &[u8; 32],
     token: &[u8; 32],
-    snapshot: &realm_storage::MfaFlow,
+    snapshot: &realm_storage::mfa::MfaFlow,
     hx: bool,
 ) -> Result<Response, Failure> {
     let secret =
@@ -44,7 +44,7 @@ pub(super) async fn start(
             .map_err(|_| realm_storage::Error::Storage)?;
         let result = app
             .storage
-            .realm_mfa_totp_start(realm_storage::MfaEnrollment {
+            .realm_mfa_totp_start(realm_storage::mfa::MfaEnrollment {
                 realm: r,
                 bearer,
                 browser,
@@ -77,7 +77,7 @@ pub(super) async fn setup(
     r: &str,
     bearer: &[u8; 32],
     browser: &[u8; 32],
-    snapshot: &realm_storage::MfaFlow,
+    snapshot: &realm_storage::mfa::MfaFlow,
     qr: bool,
     hx: bool,
 ) -> Result<Response, Failure> {
@@ -257,7 +257,7 @@ pub(super) async fn confirm(
             .map_err(|_| realm_storage::Error::Storage)?;
         let outcome = app
             .storage
-            .realm_mfa_activate_totp(realm_storage::MfaActivation {
+            .realm_mfa_activate_totp(realm_storage::mfa::MfaActivation {
                 realm: r,
                 bearer,
                 browser,

@@ -18,7 +18,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             std::process::exit(2)
         }
     };
-    let application = match bloc::administrator::Application::new(storage, config).await {
+    let application = match bloc::Application::new(storage, config).await {
         Ok(a) => a,
         Err(_) => {
             eprintln!("bloc: credential service unavailable");
@@ -35,8 +35,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tracing::info!(address = %listener.local_addr()?, "bloc listening");
     axum::serve(
         listener,
-        bloc::administrator::router(application)
-            .into_make_service_with_connect_info::<SocketAddr>(),
+        bloc::app(application).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(shutdown_signal())
     .await?;

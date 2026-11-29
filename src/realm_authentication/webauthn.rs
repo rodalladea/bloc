@@ -1,6 +1,7 @@
 //! HTTP orchestration around the maintained verifier and guarded ceremony authority.
 use super::*;
-use crate::mfa::{webauthn as verifier, webauthn_storage as store};
+use crate::mfa::webauthn as verifier;
+use crate::storage::realm::mfa::webauthn as store;
 
 fn stale() -> Failure {
     Failure::new(
@@ -285,7 +286,7 @@ async fn complete(
     h: &HeaderMap,
     authority: store::Authority<'_>,
     ceremony: &str,
-    snapshot: &realm_storage::MfaFlow,
+    snapshot: &realm_storage::mfa::MfaFlow,
     verified: bool,
     credential: Vec<u8>,
     original: Vec<u8>,

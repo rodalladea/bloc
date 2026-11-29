@@ -34,7 +34,7 @@ def assert_corner_continuity(page):
 
 
 def verify():
-    sidebar = (ROOT / 'templates/sidebar.html').read_text()
+    sidebar = (ROOT / 'templates/shared/sidebar.html').read_text()
     sidebar = re.sub(r'{% if active == "overview" %}(.*?){% endif %}', lambda match: match.group(1), sidebar)
     sidebar = re.sub(r'{% if active == .*?%}.*?{% endif %}', '', sidebar)
     sidebar = re.sub(r'{%.*?%}', '', sidebar)
@@ -62,7 +62,7 @@ def verify():
                 expect(toggle).to_have_attribute('aria-expanded', 'true')
                 expect(nav).to_be_visible()
                 expect(page.get_by_role('dialog', name='Navigation')).to_be_visible()
-                page.wait_for_timeout(320)
+                expect(page.locator('.workspace')).to_have_css('transform', 'matrix(1, 0, 0, 1, 307, 0)')
                 assert page.locator('.workspace').bounding_box()['x'] == 307
                 assert page.locator('.sidebar-header').bounding_box()['x'] == 307
                 assert_corner_continuity(page)
@@ -71,8 +71,13 @@ def verify():
                 assert page.locator('.sidebar').evaluate("e => getComputedStyle(e, '::before').borderBottomLeftRadius") == '28px'
                 expect(page.locator('.sidebar-header')).to_have_css('border-bottom-color', 'rgba(0, 0, 0, 0)')
                 assert page.locator('.workspace').evaluate('e => e.inert')
+                close_menu = page.get_by_role('button', name='Close menu', exact=True)
+                page.keyboard.press('Shift+Tab')
+                expect(close_menu).to_be_focused()
                 page.keyboard.press('Shift+Tab')
                 expect(page.get_by_role('link', name='Help', exact=True)).to_be_focused()
+                page.keyboard.press('Tab')
+                expect(close_menu).to_be_focused()
                 page.keyboard.press('Tab')
                 expect(page.get_by_role('link', name='Realms', exact=True)).to_be_focused()
                 page.keyboard.press('Escape')

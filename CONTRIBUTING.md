@@ -25,7 +25,8 @@ contribute it. Keep third-party attribution intact.
 
 ## Commit messages and PR titles
 
-Use Conventional Commits:
+Write all commit messages, pull request titles, and pull request descriptions
+in English only. Use Conventional Commits for commit subjects and PR titles.
 
 ```text
 feat(providers): add provider configuration validation
