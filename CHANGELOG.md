@@ -5,6 +5,8 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.7.2 - 2026-11-28
+
 ### Changed
 
 - Open realm creation from Installation and return to a user’s details from
