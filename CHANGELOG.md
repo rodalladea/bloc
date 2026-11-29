@@ -5,6 +5,8 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.7.3 - 2026-11-28
+
 ### Fixed
 
 - Align Authentication and My Account with the directory pages. Settings use a
