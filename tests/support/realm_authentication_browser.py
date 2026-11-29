@@ -141,6 +141,9 @@ def loading_navigation(page):
     page.route(BASE+'/account/password',lambda route:pending.append(route))
     page.get_by_role('link',name='Password',exact=True).click()
     expect(page.locator('#realm-loading')).to_be_visible()
+    expect(page.locator('#realm-loading')).to_have_css('position', 'fixed')
+    assert page.locator('#realm-loading').bounding_box()['height'] == 2
+    expect(page.locator('#realm-loading [class=ui-sr-only]')).to_have_css('clip-path', 'inset(50%)')
     expect(page.locator('main')).to_have_attribute('aria-busy','true')
     assert len(pending)==1
     pending[0].continue_()
@@ -214,6 +217,18 @@ def capture(page,state):
         expect(page.locator('#feedback')).to_have_count(0)
     if state == 'issue-activation':
         expect(page.locator('.heading .intro')).to_have_text('pending@example.test')
+    if state == 'settings':
+        choice = page.get_by_role('combobox', name='Requirement', exact=True)
+        original = choice.inner_text()
+        choice.press('Space')
+        option = page.get_by_role('option', name=original, exact=True)
+        expect(option).to_have_attribute('aria-selected', 'true')
+        field, popup = choice.bounding_box(), page.get_by_role('listbox', name='Requirement').bounding_box()
+        assert abs(field['x'] - popup['x']) <= 1 and abs(field['width'] - popup['width']) <= 1
+        choice.press('End')
+        choice.press('Escape')
+        expect(choice).to_be_focused()
+        expect(choice).to_have_text(original)
     if state == 'link-entry':
         expect(page.locator('input[name=code]')).to_have_attribute('autocomplete', 'off')
         expect(page.get_by_role('checkbox', name='Show password')).to_have_count(0)
@@ -227,6 +242,12 @@ def capture(page,state):
         for theme in ['light','dark']:
             page.evaluate('(theme)=>document.documentElement.dataset.uiTheme=theme',theme)
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),state
+            if page.locator('.workspace > main').count():
+                main = page.locator('.workspace > main')
+                expect(main).to_have_css('max-width', '1200px')
+                expect(main).to_have_css('padding-left', '16px' if width == 390 else '32px')
+                for footer in main.locator('.settings-actions').all():
+                    expect(footer).to_have_css('border-top-width', '0px')
             assert page.locator('main [id]').evaluate_all('es=>new Set(es.map(e=>e.id)).size===es.length'),state
             assert page.locator('main input:not([type=hidden]):not([type=checkbox])').evaluate_all('es=>es.every(e=>e.labels.length>0)'),state
             if target:

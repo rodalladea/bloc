@@ -29,11 +29,10 @@ h3 { margin-bottom: 8px; }
 .account-label { margin-top: 24px; }
 .workspace { min-height: 100vh; background: var(--canvas); min-width: 0; }
 main { min-width: 0; }
-.dashboard, .directory-page, .settings-page { max-width: 1200px; padding: 40px 32px; margin: 0 auto; }
+.workspace > main { max-width: 1200px; padding: 40px 32px; margin: 0 auto; }
 .page-heading, .heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 24px; }
 .page-heading > div, .heading > div { min-width: 0; }
 .page-heading > .button, .heading > .button { flex-shrink: 0; }
-.settings-page { max-width: 960px; padding: 48px 40px; }
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 36px; }
 .workspace-section { margin-bottom: 32px; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
@@ -73,7 +72,6 @@ dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; font-size: 13px; }
 .ui .settings-page .access-panel { padding: 0; border: 1px solid var(--hairline); border-radius: var(--ui-radius); background: var(--canvas-soft); }
 .settings-page form > .actions { justify-content: flex-end; padding: 16px 20px; }
 .settings-page form > .notice, .settings-page .access-panel > .notice { margin: 16px 20px 0; }
-.settings-page .working { padding: 0 20px 16px; }
 .below-form { margin-top: 22px; font-size: 12px; color: var(--muted); }
 .site-header { height: 64px; }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 100%; padding: 0 32px; }
@@ -92,7 +90,7 @@ dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; font-size: 13px; }
 .access-page .eyebrow { font-size: 11px; }
 .access-footer { min-height: 48px; padding: 12px 24px; color: var(--muted); text-align: right; font-size: 11px; }
 @media (max-width: 1100px) { .overview-grid { grid-template-columns: 1fr; gap: 28px; } .installation-panel { border-left: 0; border-top: 1px solid var(--hairline); padding: 24px 0 0; } .installation-details { display: flex; flex-wrap: wrap; gap: 24px; } .access-introduction { padding: 32px; } }
-@media (max-width: 900px) { .application { padding-left: 192px; } .sidebar { width: 192px; } .dashboard, .directory-page, .settings-page { padding: 24px; } .access-layout { display: block; } .access-introduction { display: none; } .access-page { padding-top: 64px; } }
+@media (max-width: 900px) { .application { padding-left: 192px; } .sidebar { width: 192px; } .workspace > main { padding: 24px; } .access-layout { display: block; } .access-introduction { display: none; } .access-page { padding-top: 64px; } }
 @media (max-width: 639px) {
   .application { padding: 0; }
   .sidebar { position: static; width: auto; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--hairline); }
@@ -101,7 +99,7 @@ dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; font-size: 13px; }
   .sidebar-nav a { flex: 1 1 auto; justify-content: center; padding: 8px; font-size: 12px; }
   .workspace { min-height: calc(100vh - 116px); }
   .ui .ui-theme select { max-width: 100px; font-size: 12px; padding-left: 7px; }
-  .dashboard, .directory-page, .settings-page { padding: 24px 16px; }
+  .workspace > main { padding: 24px 16px; }
   .page-heading, .heading { align-items: flex-start; flex-direction: column; gap: 18px; margin-bottom: 24px; }
   .ui h1 { font-size: 22px; }
   .directory-entry { padding: 16px; flex-wrap: wrap; gap: 12px; }

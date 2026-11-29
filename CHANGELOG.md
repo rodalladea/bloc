@@ -5,6 +5,12 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+### Fixed
+
+- Align Authentication and My Account with the directory pages. Settings use a
+  themed choice list and spacing above actions. Table menus open over the row,
+  and navigation shows a slim progress line.
+
 ## 0.7.2 - 2026-11-28
 
 ### Changed

@@ -1,10 +1,10 @@
 /* Realm settings use the shared controls and directory table without cell overrides. */
 .account-context,.public-realm{color:var(--muted);font-size:14px;margin-bottom:16px}
 .form-group{border:1px solid var(--hairline);border-radius:var(--ui-radius);margin:24px 0;overflow:hidden}
-.group-title{padding:20px;border-bottom:1px solid var(--hairline)}
+.group-title{padding:20px}
 .group-title h2{margin:0}.group-title p{margin-bottom:0;color:var(--muted)}
-.form-group .ui-field--row,.check-row{padding:20px;border-bottom:1px solid var(--hairline)}
-.form-group>:last-child{border-bottom:0}
+.form-group .ui-field--row,.check-row{padding:20px}
+.form-group > :not(:last-child):is(.group-title, .ui-field--row, .check-row, fieldset) { border-bottom: 1px solid var(--hairline); }
 .check-row{display:flex;align-items:center;justify-content:space-between;gap:24px}
 .check-row input{width:20px;min-height:20px;flex:none;accent-color:var(--ink)}
 .check-row label{font-weight:500}.check-row .ui-help{margin:4px 0 0}
@@ -13,7 +13,7 @@
 .inline-confirm{margin:24px 0;padding:24px;border:1px solid var(--hairline);border-radius:var(--ui-radius)}
 .info-grid{padding:20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.info-grid dt,.info-grid dd{margin:0}
 .readonly{padding:12px 0;overflow-wrap:anywhere}.below{margin-top:20px}
-@media(min-width:1000px){.form-group .ui-field--row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 24px}.form-group .ui-field--row label{grid-column:1;grid-row:1}.form-group .ui-field--row>.ui-help{grid-column:1;grid-row:2}.form-group .ui-field--row>select,.form-group .ui-field--row>input,.form-group .ui-field--row>.setting-control,.form-group .ui-field--row>.readonly{grid-column:2;grid-row:1 / span 2}.form-group .ui-field--row>.ui-field-error{grid-column:2}}
+@media(min-width:1000px){.form-group .ui-field--row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 24px}.form-group .ui-field--row label{grid-column:1;grid-row:1}.form-group .ui-field--row>.ui-help{grid-column:1;grid-row:2}.form-group .ui-field--row>.ui-select-trigger,.form-group .ui-field--row>select,.form-group .ui-field--row>input,.form-group .ui-field--row>.setting-control,.form-group .ui-field--row>.readonly{grid-column:2;grid-row:1 / span 2}.form-group .ui-field--row>.ui-field-error{grid-column:2}}
 
 .account-context,.public-realm,.inline-confirm { overflow-wrap:anywhere; }
 .form-group .ui-field--row > * { min-width:0; }
@@ -24,8 +24,6 @@
 .ui .inline-confirm form > .actions { margin-top:24px; padding:0; justify-content:flex-end; }
 .inline-confirm dl { margin-bottom:20px; }
 .access-link-field { margin-bottom:24px; }
-.settings-actions { border-top:1px solid var(--hairline); padding-top:20px; }
-.settings-actions--plain { border-top:0; padding-top:0; }
 .ui-setup-secret + form { margin-top:24px; }
 .ui .settings-actions > .ui-help { margin:0; }
 @media(min-width:1000px) { .form-group .ui-field--row > .readonly-label { grid-column:1; grid-row:1; margin:0; } }
@@ -50,16 +48,7 @@
 .ui .recovery-replacement > .ui-help { margin:0 0 12px; }
 .recovery-replacement > .form-alternatives { margin-top:0; }
 
-.factor-table th:last-child, .factor-table .factor-actions { width:7rem; text-align:right; }
-.factor-table .factor-actions { vertical-align:top; }
-.factor-actions summary { list-style:none; min-width:var(--ui-button-height); }
-.factor-actions summary svg { fill:currentColor; }
-.factor-actions summary::-webkit-details-marker { display:none; }
-.factor-actions-options {
-  display:grid; gap:4px; margin-top:8px; padding:4px;
-  border:1px solid var(--hairline); border-radius:var(--ui-radius); background:var(--canvas);
-}
-.factor-actions-options > a { justify-content:flex-start; }
+.factor-table th:last-child, .factor-table .factor-actions { width: 1%; text-align: right; }
 .factor-table th:nth-child(2) { white-space:normal; }
 .factor-table td:first-child { overflow-wrap:anywhere; }
 @media (max-width:639px) {
@@ -76,7 +65,7 @@
 .access-page .verification-methods > a { justify-content: flex-start; font-size: 16px; }
 .form-group fieldset {
   min-inline-size: 0; margin: 0; padding: 0 20px 16px;
-  border: 0; border-bottom: 1px solid var(--hairline);
+  border: 0;
 }
 .form-group legend { padding: 16px 0 4px; color: var(--ink); font-weight: 500; }
 .form-group fieldset .check-row { margin: 0; padding: 8px 0; min-height: 44px; border: 0; }
