@@ -1,0 +1,65 @@
+<div class="{% if p.create %}form{% else %}grid{% endif %}">
+<div>
+<section class="panel ui-panel profile-panel">
+<h2>{% if p.create %}{% if p.user %}User profile{% else %}Realm profile{% endif %}{% else %}Profile{% endif %}</h2>
+<form method="post" action="{% if p.create %}{{ p.list_path }}{% else %}{{ p.detail_path }}{% endif %}" hx-post="{% if p.create %}{{ p.list_path }}{% else %}{{ p.detail_path }}{% endif %}" novalidate>
+<input type="hidden" name="csrf" value="{{ p.csrf }}">{% if p.create %}<input type="hidden" name="creation_id" value="{{ p.creation }}">{% else %}<input type="hidden" name="version" value="{{ p.version }}">{% endif %}
+{% if p.user %}<div class="field ui-field ui-field--row">
+<label for="email">Email address</label>
+<input id="email" placeholder="you@example.com" name="email" type="email" value="{{ p.record.email }}" aria-describedby="email-help{% if p.invalid == "email" %} email-error{% endif %}" {% if p.invalid == "email" %}aria-invalid="true" autofocus{% endif %}>
+<p id="email-help" class="help ui-help">Unverified. Domain case is normalized; local-part case is preserved.</p>{% if p.invalid == "email" %}<p id="email-error" class="field-error ui-field-error">{{ p.error }}</p>{% endif %}</div>
+<div class="field ui-field ui-field--row">
+<label for="display-name">Display name <span class="help ui-help">(optional)</span>
+</label>
+<input id="display-name" placeholder="e.g. Alex Morgan" name="display_name" value="{{ p.record.display_name }}" aria-describedby="display-help{% if p.invalid == "display-name" %} display-error{% endif %}" {% if p.invalid == "display-name" %}aria-invalid="true" autofocus{% endif %}>
+<p id="display-help" class="help ui-help">Up to 128 characters and 512 UTF-8 bytes. Control characters are not allowed.</p>{% if p.invalid == "display-name" %}<p id="display-error" class="field-error ui-field-error">{{ p.error }}</p>{% endif %}</div>
+{% else %}<div class="field ui-field ui-field--row">
+<label for="name">Realm name</label>
+<input id="name" placeholder="e.g. Acme" name="name" value="{% if !p.create || !p.record.name.is_empty() %}{{ p.record.name }}{% endif %}" aria-describedby="name-help{% if p.invalid == "name" %} name-error{% endif %}" {% if p.invalid == "name" %}aria-invalid="true" autofocus{% endif %}>
+<p id="name-help" class="help ui-help">1–128 characters, up to 512 UTF-8 bytes. Names do not need to be unique.</p>{% if p.invalid == "name" %}<p id="name-error" class="field-error ui-field-error">{{ p.error }}</p>{% endif %}</div>{% endif %}
+{% if p.user && !p.create %}<div class="field ui-field email-confirmation"><label class="ui-check"><input type="checkbox" name="email_confirmed" value="true"> Confirm email change: end current sessions and access links. The new address remains unverified.</label></div>{% endif %}
+<div class="actions">
+<button type="submit" data-pending-label="{% if p.create %}{% if p.user %}Creating user…{% else %}Creating realm…{% endif %}{% else %}Saving changes…{% endif %}">{% if p.create %}{% if p.user %}Create user{% else %}Create realm{% endif %}{% else %}Save changes{% endif %}</button>
+<a class="ui-button ui-button--secondary" href="{% if p.create %}{{ p.list_path }}{% else %}{{ p.detail_path }}{% endif %}">Cancel</a>
+</div>
+<p class="working ui-sr-only" role="status" hidden>Saving… Wait for a result before submitting again.</p>
+</form>
+</section>
+{% if !p.create %}<section class="panel ui-panel"><h2>{% if p.user %}User access{% else %}Authentication{% endif %}</h2><div class="actions"><a class="ui-button" hx-boost="false" href="{{ p.detail_path }}/{% if p.user %}access-links{% else %}authentication{% endif %}">{% if p.user %}Manage user access{% else %}Authentication settings{% endif %}</a>{% if p.user %}<a class="text-link" href="{{ p.detail_path }}/mfa-recovery" hx-boost="false">Factor recovery</a>{% endif %}{% if !p.user %}<a class="text-link" href="/realms/{{ p.realm.id }}/login" hx-boost="false">Public realm sign-in</a>{% endif %}</div></section>{% endif %}
+{% if !p.create %}<section class="panel ui-panel" {% if p.confirm %}id="confirmation" tabindex="-1"{% endif %}>{% if p.confirm %}<h2>{% if p.status == "active" %}Reactivate{% else %}Suspend{% endif %} this {% if p.user %}user{% else %}realm{% endif %}?</h2>
+<p>{% if p.user %}Only this user’s directory status will change. Realm status stays unchanged.{% else if p.status == "active" %}The realm will become active. Individually suspended users will remain suspended.{% else %}The realm will become suspended. Individual user statuses will remain unchanged.{% endif %}</p>
+<p class="mono ui-mono">{{ p.record.id }}</p>
+<form method="post" action="{{ p.detail_path }}/status" hx-post="{{ p.detail_path }}/status">
+<input type="hidden" name="csrf" value="{{ p.csrf }}">
+<input type="hidden" name="version" value="{{ p.version }}">
+<input type="hidden" name="status" value="{{ p.status }}">
+<div class="actions">
+<button type="submit" data-pending-label="{% if p.status == "active" %}Reactivating…{% else %}Suspending…{% endif %}">{% if p.status == "active" %}Reactivate{% else %}Suspend{% endif %} {% if p.user %}user{% else %}realm{% endif %}</button>
+<a class="ui-button ui-button--secondary" href="{{ p.detail_path }}?cancel=1" hx-get="{{ p.detail_path }}?cancel=1">Cancel</a>
+</div>
+<p class="working ui-sr-only" role="status" hidden>Saving… Wait for a result before submitting again.</p>
+</form>{% else %}<h2>{% if p.user %}User status{% else %}Realm status{% endif %}</h2>
+<p>
+<span class="badge ui-badge {% if p.record.status == "active" %}active ui-badge--positive{% endif %}">{% if p.record.status == "active" %}Active{% else %}Suspended{% endif %}</span>
+</p>{% if p.user %}<dl>
+<dt>Realm status</dt>
+<dd>{% if p.realm.status == "active" %}Active{% else %}Suspended{% endif %}</dd>
+<dt>Combined directory status</dt>
+<dd>{{ p.combined }}</dd>
+</dl>
+<p class="help ui-help">Sign-in also requires credentials and an active realm. Suspension ends sessions and access links.</p>{% else %}<p>Realm status does not change individual user statuses. Suspended realms remain editable.</p>{% endif %}<a class="button ui-button secondary ui-button--secondary" id="status-action" href="{{ p.detail_path }}/status?status={% if p.record.status == "active" %}suspended{% else %}active{% endif %}&amp;version={{ p.version }}" hx-get="{{ p.detail_path }}/status?status={% if p.record.status == "active" %}suspended{% else %}active{% endif %}&amp;version={{ p.version }}" {% if p.cancel_focus %}data-focus="true"{% endif %}>{% if p.record.status == "active" %}Suspend{% else %}Reactivate{% endif %} {% if p.user %}user{% else %}realm{% endif %}</a>{% endif %}</section>{% endif %}
+</div>{% if !p.create %}<aside>
+<section class="panel ui-panel">
+<h2>Record</h2>
+<dl>
+<dt>{% if p.user %}User ID{% else %}Realm ID{% endif %}</dt>
+<dd class="mono ui-mono">{{ p.record.id }}</dd>{% if p.user %}<dt>Realm ID · immutable</dt>
+<dd class="mono ui-mono">{{ p.realm.id }}</dd>{% endif %}<dt>Version</dt>
+<dd>{{ p.record.version }}</dd>
+<dt>Created</dt>
+<dd>{{ p.record.created }}</dd>
+<dt>Updated</dt>
+<dd>{{ p.record.updated }}</dd>{% if p.user %}<dt>Email verification</dt>
+<dd>Unverified</dd>{% endif %}</dl>
+</section></aside>{% endif %}</div>
+{% if p.create %}<p class="help ui-help">{% if p.user %}Created users start active. No verification email is sent and no credentials are created.{% else %}Created realms start active. Duplicate names create independent directories.{% endif %}</p>{% endif %}

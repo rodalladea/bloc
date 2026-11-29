@@ -1,6 +1,8 @@
 //! Own-account display and exact-operation reauthentication.
 use super::*;
-use crate::mfa::account_storage::{AccountCodes, AccountEdit, AccountReauth, AccountRemove};
+use crate::storage::realm::mfa::account::{
+    AccountCodes, AccountEdit, AccountReauth, AccountRemove,
+};
 
 pub(super) async fn handle(
     app: &Application,
@@ -483,7 +485,7 @@ async fn continuation(
     let status = app
         .storage
         .mfa_account_remove(AccountRemove {
-            proof: realm_storage::MfaVerification {
+            proof: realm_storage::mfa::MfaVerification {
                 realm: r,
                 bearer: &access.bearer,
                 browser: &access.browser,

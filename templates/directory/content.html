@@ -1,0 +1,28 @@
+<main class="directory-page{% if !p.list %} directory-settings{% endif %}" id="content" tabindex="-1" hx-target="#content" hx-swap="outerHTML" hx-sync="#content:drop" hx-history="false" hx-boost="true">
+{% if !p.feedback.is_empty() %}<div class="notice ui-notice error ui-notice--error" role="alert" id="feedback" tabindex="-1">
+<p>{{ p.feedback }}</p>{% if !p.recovery.is_empty() %}<a href="{{ p.recovery }}">{{ p.recovery_label }}</a>{% endif %}</div>{% endif %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+<a href="/admin?installation=1" hx-boost="false">Installation</a>
+<span aria-hidden="true">/</span>
+{% if p.list && !p.user && !p.hidden %}<span aria-current="page">Realms</span>{% else %}<a href="/admin/realms" hx-boost="false">Realms</a>{% endif %}
+{% if !p.hidden %}
+  {% if p.user %}<span aria-hidden="true">/</span><a href="{{ p.realm_path }}" hx-boost="false">{{ p.realm.name }}</a>
+  <span aria-hidden="true">/</span>{% if p.list %}<span aria-current="page">Users</span>{% else %}<a href="{{ p.list_path }}">Users</a>{% endif %}{% endif %}
+  {% if !p.list %}<span aria-hidden="true">/</span><span aria-current="page">{% if p.create %}Create{% else if p.user %}User details{% else %}Realm details{% endif %}</span>{% endif %}
+{% endif %}</nav>
+{% if !p.hidden && p.user %}<section class="context" aria-label="Realm context">
+<p>
+<strong>Realm: {{ p.realm.name }}</strong> <span class="badge ui-badge {% if p.realm.status == "active" %}active ui-badge--positive{% endif %}">{% if p.realm.status == "active" %}Active{% else %}Suspended{% endif %}</span>
+</p>
+<p class="mono ui-mono">{{ p.realm.id }}</p>{% if p.realm.status == "suspended" %}<p>This realm is suspended. You can still manage its users. User statuses are unchanged.</p>{% endif %}</section>{% endif %}
+<div class="heading{% if p.list %} directory-list-heading{% endif %}">
+<div>
+<h1 tabindex="-1">{{ p.title }}</h1>
+{% if !p.intro.is_empty() %}<p class="{% if !p.hidden && p.user && !p.list && !p.create %}record-identity{% else %}intro{% endif %}">{{ p.intro }}</p>{% endif %}{% if !p.hidden && !p.user && !p.list && !p.create %}<p class="mono ui-mono">{{ p.record.id }} <span class="badge ui-badge {% if p.record.status == "active" %}active ui-badge--positive{% endif %}">{% if p.record.status == "active" %}Active{% else %}Suspended{% endif %}</span>
+</p>{% endif %}</div>{% if !p.hidden && p.list && (!p.rows.is_empty() || !p.feedback.is_empty()) %}<a class="button ui-button" href="{{ p.list_path }}/new">{% if p.user %}Create user{% else %}Create realm{% endif %}</a>{% else if !p.hidden && !p.user && !p.list && !p.create %}<a class="button ui-button" href="{{ p.realm_path }}/users" hx-boost="false">View users <span aria-hidden="true">→</span></a>{% endif %}</div>
+{% if !p.hidden %}
+{% if p.list %}{% include "list.html" %}
+{% else %}
+{% include "record.html" %}
+{% endif %}{% endif %}<div id="directory-loading" class="notice ui-notice" role="status" hidden>Loading directory… Wait for the current request to finish.</div>
+</main>

@@ -9,8 +9,9 @@ Connect adds authentication. SAML federation is a separate planned protocol surf
 
 One Rust package uses Axum/Tokio, Askama 0.16.1 compile-time autoescaped HTML,
 and locally served HTMX 2.0.8. `main.rs` assembles validated configuration and
-shared storage; `administrator::router` is the production HTTP assembly. Domain
-credential validation and bounded Argon2 work are independent of HTTP parsing.
+shared storage. `bloc::app` assembles the production HTTP routes, embedded assets
+and response middleware. Credential validation and bounded Argon2 work are
+independent of HTTP parsing.
 
 Shared PostgreSQL 17/18 is the only owner/session/form/admission/audit authority.
 Guarded SECURITY DEFINER operations serialize security transitions through the
@@ -40,13 +41,13 @@ current administrator authority under the installation lock. See
 [realm terminology decision](adr/0006-realm-terminology.md), and the
 [directory runbook](realm-user-management.md). Directory records alone confer no
 authentication authority. Migration 0005 adds separate realm credentials,
-realm/purpose-bound forms, sessions, access links and policy. Realm HTTP assembly
-and shared form/security helpers live in
-`realm_authentication.rs`; its focused `access`, `account`, `admin`, `submission`
-and `view` modules separate route handling, credential commits and rendering.
-Guarded database calls live in `realm_storage.rs`.
-They share the administrator's bounded password worker and installation admission
-budget, while principal authority remains separate. See
+realm/purpose-bound forms, sessions, access links and policy.
+`src/realm_authentication.rs` dispatches realm requests. Its `request` module
+handles forms and cookies, and `failure` translates errors into HTTP responses.
+The individual workflows and their views live under `src/realm_authentication/`.
+The guarded database calls live in `src/storage/realm.rs` and `src/storage/realm/`.
+Administrator and realm requests share the bounded password worker and installation
+admission budget. Each principal has separate authority. See
 [ADR 0007](adr/0007-realm-user-authentication.md) and the
 [authentication runbook](realm-user-authentication.md). Browser, native capacity
 and independent security acceptance remain pending.

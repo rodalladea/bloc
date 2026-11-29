@@ -1,5 +1,5 @@
 use super::*;
-use crate::mfa::recovery_storage::{AssistedConfirmation, RecoveryProof};
+use crate::storage::realm::mfa::recovery::{AssistedConfirmation, RecoveryProof};
 fn failure(status: &str) -> Failure {
     match status {
         "csrf" => Failure::csrf(),
@@ -466,7 +466,7 @@ pub(super) async fn admin(
     let code = random()?;
     let outcome = app
         .storage
-        .mfa_assisted_issue(crate::mfa::recovery_storage::AssistedIssue {
+        .mfa_assisted_issue(crate::storage::realm::mfa::recovery::AssistedIssue {
             realm: r,
             user: u,
             session: &session,

@@ -11,7 +11,7 @@ class RealmAuthenticationDocumentation(unittest.TestCase):
         agreement = (ROOT / 'docs/behaviors/realm-user-authentication.md').read_text()
         source = '\n'.join(p.read_text() for p in (
             ROOT / 'tests/realm_authentication.rs',
-            *sorted((ROOT / 'tests/support').glob('realm_authentication_*.rs'))))
+            *sorted((ROOT / 'tests/realm_authentication').glob('*.rs'))))
         functions = set(re.findall(r'\bfn (\w+)\s*\(', source))
         for number in range(1,64):
             name = f'realm_auth_c{number:02}'

@@ -1,8 +1,8 @@
 //! Administrator navigation context; a remembered realm never grants authority.
 use crate::{
     directory,
-    directory_storage::{DirectoryError, Record},
     storage::Storage,
+    storage::directory::{DirectoryError, Record},
 };
 use axum::http::HeaderMap;
 

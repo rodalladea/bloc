@@ -1,0 +1,27 @@
+{% if p.feedback.is_empty() %}{% if p.rows.is_empty() %}<section class="panel ui-panel empty">
+<span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 8h-6a2 2 0 0 1-1.6-.8l-1.8-2.4A2 2 0 0 0 8 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2H3"/></svg></span>
+{% if p.continued %}<h2>No more {% if p.user %}users{% else %}realms{% endif %}</h2><p>You’ve reached the end of this directory.</p><a class="ui-button ui-button--secondary" href="{{ p.list_path }}">First page</a>{% else %}
+<h2>{% if p.user %}No users yet{% else %}No realms yet{% endif %}</h2>
+<p>{% if p.user %}Create the first user in this realm. New directory users need an activation link before signing in.{% else %}Create an independent directory to start managing users.{% endif %}</p>
+<a class="button ui-button" href="{{ p.list_path }}/new">{% if p.user %}Create user{% else %}Create realm{% endif %}</a>{% endif %}
+</section>{% else %}<div class="table-wrap ui-table-scroll" role="region" aria-label="{% if p.user %}Realm users{% else %}Realms{% endif %}" tabindex="0">
+<table class="ui-table">
+<thead>
+<tr>
+<th scope="col">{% if p.user %}Email / user ID{% else %}Name / realm ID{% endif %}</th>{% if p.user %}<th scope="col">Display name</th>{% endif %}<th scope="col">{% if p.user %}User status{% else %}Status{% endif %}</th>
+<th scope="col">Created (UTC)</th>{% if !p.user %}<th scope="col">Actions</th>{% endif %}
+</tr>
+</thead>
+<tbody>{% for row in p.rows %}<tr data-record="{{ row.id }}">
+<td>
+<a href="{{ p.list_path }}/{{ row.id }}{% if !p.user %}/users{% endif %}" {% if !p.user %}hx-boost="false"{% endif %}>{% if p.user %}{{ row.email }}{% else %}{{ row.name }}{% endif %}</a>
+<span class="mono ui-mono">{{ row.id }}</span>
+</td>{% if p.user %}<td>{% if row.display_name.is_empty() %}—{% else %}{{ row.display_name }}{% endif %}</td>{% endif %}<td>
+<span class="badge ui-badge {% if row.status == "active" %}active ui-badge--positive{% endif %}">{% if row.status == "active" %}Active{% else %}Suspended{% endif %}</span>
+</td>
+<td>{{ row.created }}</td>{% if !p.user %}<td><div class="realm-actions"><a class="ui-button ui-button--secondary" hx-boost="false" href="/admin/realms/{{ row.id }}/users">Users</a><a class="ui-button ui-button--secondary" hx-boost="false" href="/admin/realms/{{ row.id }}">Settings</a><a class="ui-button ui-button--secondary" hx-boost="false" href="/admin/realms/{{ row.id }}/authentication">Authentication</a></div></td>{% endif %}
+</tr>{% endfor %}</tbody>
+</table>
+</div>
+<div class="pagination">
+<span class="help ui-help">{{ p.rows.len() }} {% if p.user %}user{% else %}realm{% endif %}{% if p.rows.len() != 1 %}s{% endif %} on this page</span>{% if p.continued %}<a class="text-link" href="{{ p.list_path }}">First page</a>{% endif %}{% if !p.next.is_empty() %}<a class="button ui-button secondary ui-button--secondary" rel="next" href="{{ p.next }}">Next page →</a>{% endif %}</div>{% endif %}{% endif %}
