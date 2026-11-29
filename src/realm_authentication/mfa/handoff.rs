@@ -6,7 +6,7 @@ pub(super) async fn show(
     r: &str,
     bearer: &[u8; 32],
     browser: &[u8; 32],
-    snapshot: &realm_storage::MfaFlow,
+    snapshot: &realm_storage::mfa::MfaFlow,
     hx: bool,
 ) -> Result<Response, Failure> {
     let path = format!("/realms/{r}/account/security/recovery-codes");
@@ -81,7 +81,7 @@ pub(super) async fn acknowledge(
     let outcome = app
         .storage
         .realm_mfa_ack(
-            realm_storage::MfaVerification {
+            realm_storage::mfa::MfaVerification {
                 realm: r,
                 bearer,
                 browser,
@@ -138,7 +138,7 @@ pub(super) async fn replace(
         let prepared = prepare(app, r, snapshot, &generation, &handoff).await?;
         let outcome = app
             .storage
-            .realm_mfa_replace_handoff(realm_storage::HandoffReplacement {
+            .realm_mfa_replace_handoff(realm_storage::mfa::HandoffReplacement {
                 realm: r,
                 bearer,
                 browser,
@@ -190,7 +190,7 @@ pub(in crate::realm_authentication) struct Prepared {
 pub(in crate::realm_authentication) async fn prepare(
     app: &Application,
     r: &str,
-    snapshot: &realm_storage::MfaFlow,
+    snapshot: &realm_storage::mfa::MfaFlow,
     generation: &str,
     handoff: &str,
 ) -> Result<Prepared, Failure> {

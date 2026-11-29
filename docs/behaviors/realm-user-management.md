@@ -420,7 +420,7 @@ When they navigate the directory and create or edit its records
 Then screens, forms and links use realm terminology under `/admin/realms`
 And directory ownership, uniqueness, lifecycle and authority rules remain unchanged.
 
-Coverage: `src/administrator_tests.rs` navigation tests, `src/directory.rs`
+Coverage: `src/administrator/tests.rs` navigation tests, `src/directory/view/tests.rs`
 `realm_creation_has_one_entry_per_list_state`, and the existing
 `tests/realm_user_management.rs` directory proofs.
 

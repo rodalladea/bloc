@@ -403,8 +403,8 @@ Wrong-credential responses remain generic: the UI does not identify whether the
 email or password caused a failed sign-in. General and field errors may coexist
 when both are relevant (for example an invalid form version and an invalid name).
 
-Coverage: `src/administrator_tests.rs::form_feedback_separates_field_and_general_errors`
-and `src/directory.rs::directory_feedback_separates_field_and_general_errors`
+Coverage: `src/administrator/tests.rs::form_feedback_separates_field_and_general_errors`
+and `src/directory/view/tests.rs::directory_feedback_separates_field_and_general_errors`
 cover full-page and fragment HTML, field association, absence of duplicate alerts,
 alert ordering and recovery links. Both tests failed before implementation.
 Browser fixture expectations were updated for invalid-field focus; live browser/TLS

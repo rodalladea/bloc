@@ -365,7 +365,7 @@ async fn verify(
     let new_token = sec::random().map_err(|_| realm_storage::Error::Storage)?;
     let outcome = app
         .storage
-        .realm_mfa_verify(realm_storage::MfaVerification {
+        .realm_mfa_verify(realm_storage::mfa::MfaVerification {
             realm: r,
             bearer,
             browser,
@@ -473,7 +473,7 @@ pub(super) async fn admit(
 pub(super) struct MfaAccess {
     pub bearer: [u8; 32],
     pub browser: [u8; 32],
-    pub snapshot: realm_storage::MfaFlow,
+    pub snapshot: realm_storage::mfa::MfaFlow,
 }
 pub(super) async fn resolve_flow(
     app: &Application,

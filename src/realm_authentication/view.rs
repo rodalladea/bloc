@@ -38,7 +38,7 @@ pub(super) struct Lifetime {
 }
 pub(super) struct Page {
     pub(super) shell_csrf: String,
-    pub(super) mfa_factors: Vec<crate::mfa::account_storage::Factor>,
+    pub(super) mfa_factors: Vec<crate::storage::realm::mfa::account::Factor>,
     pub(super) mfa_epoch: i64,
     pub(super) mfa_operation: String,
     pub(super) mfa_unused_codes: i64,
@@ -198,12 +198,12 @@ impl Page {
     }
 }
 #[derive(Template)]
-#[template(path = "realm.html")]
+#[template(path = "realm/page.html")]
 pub(super) struct Full<'a> {
     pub(super) p: &'a Page,
 }
 #[derive(Template)]
-#[template(path = "realm_content.html")]
+#[template(path = "realm/content.html")]
 pub(super) struct Fragment<'a> {
     pub(super) p: &'a Page,
 }
