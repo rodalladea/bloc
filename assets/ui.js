@@ -14,6 +14,18 @@
       if (previous) { heading.textContent = previous.text; document.title = previous.title; pendingHeadings.delete(form); }
     }
   });
+  // The input owns the value, selection and clipboard. Slots only indicate focus.
+  const markCodePosition = event => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.matches(".ui .ui-otp > input")) return;
+    const slots = input.previousElementSibling.children;
+    const position = Math.min(input.selectionStart, slots.length - 1);
+    Array.from(slots).forEach((slot, index) => slot.toggleAttribute("data-current", index === position));
+  };
+  for (const event of ["focusin", "input", "selectionchange"]) {
+    document.addEventListener(event, markCodePosition);
+  }
+
   const key = "bloc-ui.appearance";
   const root = document.documentElement;
   const valid = value => ["system", "light", "dark"].includes(value);
@@ -56,6 +68,7 @@
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
     document.querySelectorAll(".ui [data-ui-dropdown][open]").forEach(menu => {
+      event.preventDefault();
       menu.open = false;
       menu.querySelector("summary").focus();
     });
@@ -91,5 +104,35 @@
       codes.focus();
       codes.select();
     }
+  });
+})();
+
+(() => {
+  const enhance = () => {
+    document.querySelectorAll('.ui .ui-recovery-actions[hidden]').forEach(actions => { actions.hidden = false; });
+    for (const form of document.querySelectorAll('.ui [data-ui-password-visibility] form')) {
+      if (form.querySelector('.password-visibility')) continue;
+      const passwords = form.querySelectorAll('input[type="password"]:is([autocomplete="current-password"], [autocomplete="new-password"])');
+      const last = passwords[passwords.length - 1]?.closest('.ui-field');
+      if (!last) continue;
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      const label = document.createElement('label');
+      label.className = 'ui-check password-visibility';
+      label.append(toggle, passwords.length === 1 ? 'Show password' : 'Show passwords');
+      last.after(label);
+      const setVisible = visible => {
+        toggle.checked = visible;
+        for (const input of passwords) input.type = visible ? 'text' : 'password';
+      };
+      toggle.addEventListener('change', () => setVisible(toggle.checked));
+      form.addEventListener('submit', () => setVisible(false), {capture: true});
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enhance, {once: true});
+  else enhance();
+  document.addEventListener('htmx:afterSwap', enhance);
+  window.addEventListener('pagehide', () => {
+    document.querySelectorAll('.password-visibility input:checked').forEach(toggle => toggle.click());
   });
 })();

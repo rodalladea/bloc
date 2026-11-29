@@ -39,17 +39,19 @@
    drawer.getBoundingClientRect();
    sidebar.dataset.menuMotion = 'ready';
    toggle.addEventListener('click', open);
+   drawer.querySelector('.drawer-close').addEventListener('click', () => close(true));
    sidebar.querySelector('.mobile-menu-backdrop').addEventListener('click', () => close(true));
    drawer.addEventListener('click', event => {
      if (mobile.matches && event.target.closest('a[href]')) close(true);
    });
    document.addEventListener('keydown', event => {
      if (!mobile.matches || sidebar.dataset.mobileMenu !== 'open') return;
+     if (event.defaultPrevented) return;
      if (event.key === 'Escape') {
        event.preventDefault();
        close(true);
      } else if (event.key === 'Tab') {
-       const controls = [...drawer.querySelectorAll('a[href], button, summary')].filter(control => control.getClientRects().length && !control.closest('[hidden]'));
+       const controls = [...drawer.querySelectorAll('a[href], button, summary')].filter(control => control.getClientRects().length && !control.closest('[hidden]') && (control.matches('summary') || !control.closest('details:not([open])')));
        const first = controls[0];
        const last = controls[controls.length - 1];
        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }

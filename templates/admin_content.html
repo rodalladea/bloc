@@ -1,4 +1,4 @@
-<main id="content" tabindex="-1" class="{% if page.home %}dashboard{% else if page.path == "/admin/password" %}settings-page{% else %}access-page{% endif %}">
+<main id="content" tabindex="-1" data-ui-password-visibility class="{% if page.home %}dashboard{% else if page.path == "/admin/password" %}settings-page{% else %}access-page{% endif %}">
 {% if page.unavailable %}<div class="notice ui-notice error ui-notice--error" role="alert" tabindex="-1" id="feedback">bloc cannot access the information needed for this request. Try again shortly.</div>
 {% else if !page.feedback.is_empty() %}<div class="notice ui-notice error ui-notice--error" role="alert" id="feedback" tabindex="-1">{{ page.feedback }}</div>{% endif %}
 <div class="page-heading">

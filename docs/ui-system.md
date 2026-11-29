@@ -51,6 +51,8 @@ links have the base appearance. Compose the following classes with semantic HTML
 | Link styled as button | `ui-button` | Real destination; link remains a link |
 | Secondary / ghost button | `ui-button--secondary`, `ui-button--ghost` | Choose one main action per group |
 | Field group | `ui-field` | Visible label and control association |
+| Confirmation checkbox | `ui-check` | Wrap the checkbox and its text in one clickable label |
+| Authenticator code | `ui-otp`, `ui-otp-slots` | Place six decorative spans in an `aria-hidden` grid followed by a single labeled one-time-code input |
 | Settings row | `ui-field ui-field--row` | Label, input, help and error; stacks below 1000px |
 | Busy button | `button[aria-busy="true"]` | Disable during submission; supply an action label and a polite live status; clear busy state on completion |
 | Help / error | `ui-help`, `ui-field-error` | Consumer supplies `aria-describedby` and `aria-invalid`; classes only style the text |
@@ -199,3 +201,22 @@ status; it does not grant authority, extend deadlines or retain proof data.
 The recovery handoff acknowledgment uses `.ui-recovery-ack`: its checkbox and
 text remain adjacent in one aligned group with the shared twelve-pixel gap,
 including narrow layouts. The plain consumer uses the same markup and contract.
+
+### Expandable help
+
+Use `<details class="ui-disclosure">` for supporting text the reader can expand.
+The native `summary` holds the label and an optional decorative `ui-icon`.
+Wrap the paragraphs in `ui-disclosure-body`. The entire summary is the toggle
+and the trailing chevron follows the native open state, including without scripts.
+
+### Overflowing tables and password visibility
+
+Use a labeled, keyboard-focusable scroll region for wide directory, session and
+factor tables. Keep the list title and its creation action together directly
+above a populated directory table. In an empty directory, show the action in
+the empty state.
+
+Add `data-ui-password-visibility` to a form container to offer a single
+visibility checkbox after the last password field in each form. Use
+`current-password` or `new-password` on actual password inputs. Submission
+masks the fields again. The enhancement also runs after fragment replacement.

@@ -9,7 +9,15 @@ def control_density(page):
     for control in page.locator('.ui').locator('input:not([type="hidden"]),button,.ui-button,select').all():
         if control.is_visible():
             minimum = 44 if touch else 30
-            assert control.bounding_box()['height'] >= minimum
+            if control.get_attribute('type') == 'checkbox':
+                # The label supplies the hit area around the smaller native control.
+                assert control.evaluate('''(input, minimum) => {
+                    const box = input.getBoundingClientRect();
+                    return Math.abs(box.width - box.height) <= 1 &&
+                        [...input.labels].some(label => label.getBoundingClientRect().height >= minimum);
+                }''', minimum)
+            else:
+                assert control.bounding_box()['height'] >= minimum
 
 
 def keyboard_focus(control):
@@ -28,8 +36,15 @@ def choose_appearance(page, theme):
     if native.count():
         native.select_option(theme)
     else:
-        page.locator('.appearance-menu > summary').click()
+        trigger = page.locator('.appearance-menu > summary')
+        drawer = page.get_by_role('button', name='Navigation menu', exact=True)
+        open_drawer = drawer.is_visible() and drawer.get_attribute('aria-expanded') == 'false'
+        if open_drawer:
+            drawer.click()
+        trigger.click()
         page.locator('[data-ui-theme-choice="' + theme + '"]').click()
+        if open_drawer:
+            page.get_by_role('button', name='Close menu', exact=True).click()
 
 
 def capture_menu(page, name):

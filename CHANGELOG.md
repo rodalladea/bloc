@@ -5,6 +5,24 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+### Changed
+
+- Open realm creation from Installation and return to a user’s details from
+  access and recovery. Directory lists show how many entries are on the page
+  and offer a way back from subsequent pages.
+- Place the creation action beside the directory title and keep tables
+  scrollable by touch, trackpad and keyboard. Mobile navigation has a close button.
+- Reveal passwords while typing and expand sign-in help when needed. Link and
+  code handoffs offer copy actions when scripting is available.
+
+### Fixed
+
+- Keep all six authenticator digits visible during entry and editing, with a
+  focus indicator inside the current slot.
+- Improve verification method selection, confirmation checkbox alignment and
+  authentication settings on narrow screens. Realm forms focus invalid fields
+  and show progress on the submitted action.
+
 ## 0.7.1 - 2026-11-27
 
 ### Fixed

@@ -106,7 +106,14 @@ def realm_context(page, parent, name, status='Active'):
 
 
 def profile_form(page, user):
-    expect(page.locator('.form')).to_have_css('max-width', '680px')
+    viewport = page.viewport_size
+    for width in (320, 768, 1440):
+        page.set_viewport_size({'width': width, 'height': viewport['height']})
+        heading = page.locator('main .heading').bounding_box()
+        panel = page.locator('.form .profile-panel').bounding_box()
+        assert abs(panel['x'] - heading['x']) < 1
+        assert abs(panel['width'] - heading['width']) < 1
+    page.set_viewport_size(viewport)
     expect(page.locator('.form>div')).to_have_count(1)
     expect(page.locator('.form aside')).to_have_count(0)
     expect(page.locator('.form select')).to_have_count(0)
@@ -207,8 +214,11 @@ def saving(page):
 
 def arrangement(page):
     workspace_menus(page)
-    expect(page.get_by_role('navigation', name='Administration', exact=True)).to_have_count(1)
-    expect(page.locator('.sidebar [aria-current=page]')).to_have_text('Realms')
+    navigation = page.get_by_role('navigation', name='Administration', exact=True)
+    path = urlparse(page.url).path
+    active = 'Realms' if path in ('/admin/realms', '/admin/realms/new') else (
+        'Users' if '/users' in path else 'General')
+    expect(navigation.locator('[aria-current=page]')).to_have_text(active)
     for width in [1280, 390]:
         page.set_viewport_size({'width': width, 'height': 1000})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -235,6 +245,11 @@ def keyboard(page):
 
 def loading(page):
     current = page.url
+    path = urlparse(current).path
+    directory = path.split('/users')[0] + '/users' if '/users' in path else '/admin/realms'
+    page.goto(ORIGIN + directory)
+    create = page.get_by_role('link', name='Create user' if '/users' in path else 'Create realm', exact=True)
+    destination = ORIGIN + create.get_attribute('href')
     waiting = []
 
     def hold(route):
@@ -243,16 +258,16 @@ def loading(page):
         else:
             route.continue_()
 
-    page.route('**/admin/realms', hold)
-    page.locator('.breadcrumbs a[href="/admin/realms"]').click()
+    page.route(destination, hold)
+    create.click()
     expect(page.locator('main')).to_have_attribute('aria-busy', 'true')
     expect(page.locator('#directory-loading')).to_be_visible()
     capture(page, 'loading')
     assert len(waiting) == 1
     waiting.pop().continue_()
-    expect(page.get_by_role('heading', name='Realms', exact=True)).to_be_visible()
+    page.wait_for_url(destination)
     expect(page.locator('h1')).to_be_focused()
-    page.unroute('**/admin/realms', hold)
+    page.unroute(destination, hold)
     page.goto(current)
 
 
@@ -317,7 +332,6 @@ with sync_playwright() as playwright:
     elif MODE == 't2':
         page.goto(ORIGIN + '/admin/realms/new')
         expect(page.get_by_role('heading', name='Realm profile')).to_be_visible()
-        expect(page.locator('.form')).to_have_css('max-width', '680px')
         profile_form(page, False)
         expect(page.locator('main')).to_contain_text('Created realms start active. Duplicate names create independent directories.')
         capture(page, 'default')
@@ -361,7 +375,15 @@ with sync_playwright() as playwright:
         page.goto(parent + '/users')
         expect(page.locator('th')).to_have_text(['Email / user ID', 'Display name', 'User status', 'Created (UTC)'])
         realm_context(page, parent, 'A' * 128)
-        expect(page.locator('.intro')).to_have_text('Independent users belonging to this realm. Directory records do not authenticate anyone.')
+        for width in [320, 390, 1440]:
+            page.set_viewport_size({'width': width, 'height': 900})
+            heading = page.get_by_role('heading', name='Users', exact=True).bounding_box()
+            create = page.get_by_role('link', name='Create user', exact=True).bounding_box()
+            table = page.get_by_role('region', name='Realm users').bounding_box()
+            assert heading['x'] + heading['width'] < create['x']
+            assert abs(heading['y'] + heading['height']/2 - create['y'] - create['height']/2) < 2
+            assert abs(create['x'] + create['width'] - table['x'] - table['width']) < 2
+            assert 0 < table['y'] - create['y'] - create['height'] <= 20
         continuation(page, 'realm_user', parent)
     elif MODE == 'u2':
         parent = realm(page, 'A' * 128)
@@ -374,8 +396,9 @@ with sync_playwright() as playwright:
         capture(page, 'default')
         page.locator('[name=email]').fill('bad')
         submit(page, 'Create user')
-        expect(page.locator('#feedback')).to_be_focused()
-        expect(page.locator('[name=email]')).to_have_value('bad')
+        invalid_email = page.locator('[name=email][aria-invalid=true]')
+        expect(invalid_email).to_be_focused()
+        expect(invalid_email).to_have_value('bad')
         page.locator('form .actions').get_by_role('link', name='Cancel', exact=True).click()
         page.wait_for_url(parent + '/users')
         expect(page.get_by_role('heading', name='No users yet')).to_be_visible()

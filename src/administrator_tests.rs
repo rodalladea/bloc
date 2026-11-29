@@ -382,9 +382,14 @@ fn form_feedback_separates_field_and_general_errors() {
             Fragment { page: &page }.render().unwrap(),
         ] {
             assert!(!html.contains("role=\"alert\""));
-            assert!(
-                html.contains("aria-invalid=\"true\" aria-describedby=\"field-error\" autofocus")
-            );
+            let description = if page.invalid == "password" {
+                "field-error password-help"
+            } else {
+                "field-error"
+            };
+            assert!(html.contains(&format!(
+                r#"aria-invalid="true" aria-describedby="{description}" autofocus"#
+            )));
             assert!(html.contains("Correct this value."));
         }
         page.invalid = "";

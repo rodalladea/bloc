@@ -367,7 +367,7 @@ pub(super) async fn admin(
     p.name = realm.name;
     p.account.email = owner.email;
     p.title = "Issue factor recovery".into();
-    p.intro = format!("{} · {}", user.display_name, user.email);
+    p.intro = user.user_label();
     p.feedback = "Confirm the person’s identity before continuing. Issuing a new link replaces the previous link; existing factors and sessions remain unchanged.".into();
     p.state = "mfa-admin-recovery";
     p.version = user.version;

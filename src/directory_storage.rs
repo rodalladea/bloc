@@ -13,6 +13,16 @@ pub(crate) struct Record {
     pub updated: String,
     pub cursor: i64,
 }
+impl Record {
+    pub(crate) fn user_label(&self) -> String {
+        if self.display_name.is_empty() {
+            self.email.clone()
+        } else {
+            format!("{} · {}", self.display_name, self.email)
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum DirectoryError {
     Authority,

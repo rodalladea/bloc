@@ -437,3 +437,58 @@ status markup. The administrator test failed before implementation. Browser
 loading/network fixture assertions now include busy state and spinner styling,
 but live browser/TLS fixtures have not been rerun. Native form submission and
 directory navigation behavior are unchanged.
+
+
+### interface-10: editing an authenticator code
+
+The requester reported that completing the code clipped its first digit and
+added a heavy focus outline around the group.
+
+Given the authentication or setup form on a narrow or wide screen
+When a person types `042719` and moves back to correct one digit
+Then all six positions stay visible, the leading zero is preserved and the
+person can edit the code in a single labeled field. With scripting, the
+current position has a visible border as the cursor moves.
+
+`tests/support/realm_mfa_browser.py::check_code_entry` checks the complete value,
+slot bounds and keyboard correction on the challenge and enrollment pages.
+`tests/support/realm_authentication_browser.py::capture` also checks the
+invalid-field focus described in interface-08 for registration and realm settings.
+
+### interface-11: navigate directories and account settings
+
+The requester asked for a usability pass across the application while retaining
+its existing visual design.
+
+Given an administrator opening authentication settings, the form begins with
+Registration and continues through the policy groups in order. From an access or
+recovery form the administrator can return to the selected user through the
+breadcrumb.
+
+Given a populated directory on a narrow or wide screen, the creation action
+appears at the right of the list heading directly above the table. An empty
+directory offers creation as its empty-state action. On the user and realm
+creation pages, the profile panel spans the full width inside the page gutters.
+
+Given a directory with 51 realms, when the administrator follows Next page,
+the list identifies one realm on that page and offers a link to the first page.
+A valid cursor beyond the last entry also leads back to the first page.
+
+Given a narrow viewport, an overflowing directory or session table can be
+scrolled by touch or by pressing the arrow keys in its focused region.
+Escape closes an open appearance menu before closing
+the mobile navigation. Closing navigation returns focus to its toggle.
+
+Given a sign-in page, its help opens when the reader activates the summary
+with a pointer or Enter. Space closes it with keyboard focus on the summary.
+The disclosure also works when scripting is disabled.
+
+Given a person entering a password, when they show and hide it, their input is
+preserved. Access codes stay masked. Without scripting the recovery code list
+is selectable and the manual acknowledgment remains available.
+
+Browser coverage is in `tests/support/realm_authentication_browser.py`
+(`measured_table`, `signin_help`, `password_visibility`, `capture` and
+the keyboard drawer sequence in `realm_auth_c62`), and
+`tests/support/realm_mfa_browser.py::handoff`. Directory pagination is
+covered by `tests/realm_user_management.rs::directory_c13`, and directory header placement by `directory_screen_u1`.

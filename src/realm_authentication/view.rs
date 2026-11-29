@@ -8,6 +8,21 @@ pub(super) struct Field {
     pub(super) error: String,
     pub(super) autocomplete: &'static str,
 }
+impl Field {
+    fn placeholder(&self) -> &str {
+        match self.name.as_str() {
+            "email" => "you@example.com",
+            "code" => "Enter your access code",
+            "current_password" => "Enter your current password",
+            "password" if self.autocomplete == "current-password" => "Enter your password",
+            "password" => "Choose a password",
+            "password_confirmation" => "Re-enter your password",
+            "display_name" => "e.g. Alex Morgan",
+            _ => &self.label,
+        }
+    }
+}
+
 pub(super) struct Toggle {
     pub(super) name: &'static str,
     pub(super) label: &'static str,
@@ -67,6 +82,11 @@ pub(super) struct Page {
     pub(super) purpose: String,
 }
 impl Page {
+    fn user_detail_path(&self) -> Option<&str> {
+        let (user, operation) = self.path.rsplit_once('/')?;
+        matches!(operation, "access-links" | "mfa-recovery").then_some(user)
+    }
+
     pub(super) fn new(r: &str, path: &str) -> Self {
         Self {
             shell_csrf: String::new(),
@@ -137,7 +157,7 @@ impl Page {
                 || name == "password" && self.state == "login"
             {
                 "current-password"
-            } else if kind == "password" {
+            } else if kind == "password" && name != "code" {
                 "new-password"
             } else if name == "email" {
                 "username"
@@ -148,12 +168,12 @@ impl Page {
     }
     pub(super) fn invalid(&mut self, name: &str, message: &str) {
         self.error = true;
-        self.feedback = "Check the highlighted field.".into();
-        if let Some(f) = self.fields.iter_mut().find(|x| x.name == name) {
-            f.error = message.into()
-        }
-        if let Some(t) = self.lifetimes.iter_mut().find(|x| x.name == name) {
-            t.error = message.into();
+        if let Some(field) = self.fields.iter_mut().find(|field| field.name == name) {
+            field.error = message.into();
+        } else if let Some(lifetime) = self.lifetimes.iter_mut().find(|field| field.name == name) {
+            lifetime.error = message.into();
+        } else {
+            self.feedback = message.into();
         }
     }
     pub(super) fn passwords(&mut self, p: &Policy) {
