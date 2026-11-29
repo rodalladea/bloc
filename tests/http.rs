@@ -29,6 +29,7 @@ use tower::ServiceExt;
 async fn serves_local_assets_and_health() {
     for (path, content_type, expected) in [
         ("/healthz", "text/plain", "ok\n"),
+        ("/assets/favicon.svg", "image/svg+xml", "<svg"),
         ("/assets/admin.css", "text/css", ".workspace"),
         ("/assets/ui.css", "text/css", "--ui-accent"),
         ("/assets/ui.js", "text/javascript", "data-ui-theme-control"),

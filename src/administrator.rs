@@ -859,6 +859,15 @@ async fn setup_or_recover(
 pub fn router(app: Application) -> Router {
     Router::new()
         .route(
+            "/assets/favicon.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    include_str!("../assets/favicon.svg"),
+                )
+            }),
+        )
+        .route(
             "/assets/ui.css",
             get(|| async {
                 (
