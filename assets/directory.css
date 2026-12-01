@@ -62,3 +62,17 @@ td:first-child a:hover { text-decoration: underline; }
   .directory-page td:first-child { min-width: 10rem; }
   .directory-page td:first-child a { width: max-content; max-width: 52vw; overflow-wrap: anywhere; }
 }
+
+/* Application registration uses the same grouped panels as realm settings. */
+.application-panel { margin-block: 16px; }
+.directory-page .application-panel h2 { margin-bottom: 8px; }
+.directory-page .application-panel > p { margin-bottom: 12px; }
+.application-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.application-row > div { min-width: 0; overflow-wrap: anywhere; }
+.application-settings > .application-panel > label:not([for="enabled"]) { display: block; margin-block: 12px 6px; }
+.application-settings :is(input[type="text"], textarea, select) { width: 100%; max-width: 48rem; }
+.application-settings textarea { min-height: 6rem; }
+.application-settings fieldset { margin-top: 18px; border: 0; padding: 0; }
+.application-settings fieldset > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 8px; }
+.ui .application-settings input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; accent-color: var(--ui-ink); }
+@media (max-width: 639px) { .application-row { align-items: flex-start; flex-direction: column; } }

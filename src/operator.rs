@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
 };
 
-const HELP: &str = "Usage: bloc [--help | database migrate | admin setup-code | admin recovery-code | admin invalidate-access | database maintain | mfa keys <initialize|status|stage|activate|reencrypt|retire>]\n";
+const HELP: &str = "Usage: bloc [--help | database migrate | admin setup-code | admin recovery-code | admin invalidate-access | database maintain | mfa keys <initialize|status|stage|activate|reencrypt|retire> | oidc keys <initialize|stage|activate|status|reconcile|compromise>]\n";
 
 pub(crate) fn configuration() -> Result<(String, PathBuf), Error> {
     let url_file = env::var_os("BLOC_DATABASE_URL_FILE").ok_or(Error::Configuration)?;
@@ -38,6 +38,98 @@ pub async fn dispatch(args: Vec<String>) -> Option<i32> {
             0
         } else {
             1
+        });
+    }
+    if let [
+        "oidc",
+        "keys",
+        "reconcile",
+        "--realm-id",
+        realm,
+        "--expected-generation",
+        generation,
+    ] = words.as_slice()
+    {
+        let result = oidc_reconcile(realm, generation).await;
+        return Some(match result {
+            Ok(true) => 0,
+            Ok(false) => {
+                eprintln!("bloc: signing key reconciliation refused");
+                3
+            }
+            Err(_) => {
+                eprintln!("bloc: signing key reconciliation unavailable");
+                1
+            }
+        });
+    }
+    if let [
+        "oidc",
+        "keys",
+        operation @ ("initialize" | "stage" | "activate"),
+        "--realm-id",
+        realm,
+        "--kid",
+        kid,
+        "--jwk-file",
+        jwk,
+        "--expected-generation",
+        generation,
+        rest @ ..,
+    ] = words.as_slice()
+    {
+        let confirmed = rest == ["--confirm-replicas-restarted"];
+        if (!rest.is_empty() && !confirmed) || (*operation != "stage" && !confirmed) {
+            eprintln!("bloc: usage error; use --help");
+            return Some(2);
+        }
+        let result = oidc_change(realm, operation, kid, jwk, generation, confirmed).await;
+        return Some(match result {
+            Ok(true) => 0,
+            Ok(false) => {
+                eprintln!("bloc: signing key change refused");
+                3
+            }
+            Err(_) => {
+                eprintln!("bloc: signing key change unavailable");
+                1
+            }
+        });
+    }
+    if let [
+        "oidc",
+        "keys",
+        "compromise",
+        "--realm-id",
+        realm,
+        "--expected-generation",
+        generation,
+    ] = words.as_slice()
+    {
+        let result = oidc_compromise(realm, generation).await;
+        return Some(match result {
+            Ok(true) => 0,
+            Ok(false) => {
+                eprintln!("bloc: signing compromise refused");
+                3
+            }
+            Err(_) => {
+                eprintln!("bloc: signing compromise unavailable");
+                1
+            }
+        });
+    }
+    if let ["oidc", "keys", "status", "--realm-id", realm] = words.as_slice() {
+        return Some(match oidc_status(realm).await {
+            Ok(true) => 0,
+            Ok(false) => {
+                eprintln!("bloc: no signing authority");
+                3
+            }
+            Err(_) => {
+                eprintln!("bloc: signing status unavailable");
+                1
+            }
         });
     }
     if words.first() == Some(&"mfa") {
@@ -110,4 +202,113 @@ async fn run(operation: &str) -> Result<i32, Error> {
         .map_err(|_| Error::Unavailable)?;
     stdout.flush().map_err(|_| Error::Unavailable)?;
     Ok(0)
+}
+
+async fn oidc_reconcile(realm: &str, generation: &str) -> Result<bool, Error> {
+    let expected: i64 = generation.parse().map_err(|_| Error::Configuration)?;
+    if uuid::Uuid::parse_str(realm).is_err() || expected < 1 {
+        return Err(Error::Configuration);
+    }
+    let path = std::env::var_os("BLOC_OIDC_KEYRING_FILE").ok_or(Error::Configuration)?;
+    let keys = crate::oidc_keys::Keyring::load(std::path::Path::new(&path))
+        .map_err(|_| Error::Configuration)?;
+    let (url, ca) = configuration()?;
+    let storage = Storage::connect(&url, &ca).await?;
+    let Some(status) = storage.oidc_signing_status(realm).await? else {
+        return Ok(false);
+    };
+    if status.enabled
+        || status.state != "active"
+        || status.generation != expected
+        || !keys.matches_registry(realm, &status.kid, &status.jwk)
+    {
+        return Ok(false);
+    }
+    let Some(fingerprint) = keys.fingerprint(realm, &status.kid) else {
+        return Ok(false);
+    };
+    storage
+        .oidc_signing_reconcile(realm, &status.kid, &status.jwk, expected, fingerprint)
+        .await
+}
+
+async fn oidc_change(
+    realm: &str,
+    operation: &str,
+    kid: &str,
+    jwk_file: &str,
+    generation: &str,
+    confirmed: bool,
+) -> Result<bool, Error> {
+    let expected: i64 = generation.parse().map_err(|_| Error::Configuration)?;
+    if uuid::Uuid::parse_str(realm).is_err() || expected < 0 || kid.is_empty() || kid.len() > 128 {
+        return Err(Error::Configuration);
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(jwk_file)
+        .map_err(|_| Error::Configuration)?
+        .take(8193)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Configuration)?;
+    if bytes.len() > 8192 {
+        return Err(Error::Configuration);
+    }
+    let public: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| Error::Configuration)?;
+    if public["kid"].as_str() != Some(kid) {
+        return Err(Error::Configuration);
+    }
+    let jwk = public.to_string();
+    let path = std::env::var_os("BLOC_OIDC_KEYRING_FILE").ok_or(Error::Configuration)?;
+    let keys = crate::oidc_keys::Keyring::load(std::path::Path::new(&path))
+        .map_err(|_| Error::Configuration)?;
+    if !keys.matches_registry(realm, kid, &jwk) {
+        return Ok(false);
+    }
+    let Some(fingerprint) = keys.fingerprint(realm, kid) else {
+        return Ok(false);
+    };
+    let (url, ca) = configuration()?;
+    let storage = Storage::connect(&url, &ca).await?;
+    Ok(storage
+        .oidc_signing_change(crate::storage::oidc_applications::SigningChange {
+            realm,
+            operation,
+            kid,
+            jwk: &jwk,
+            generation: expected,
+            confirmed,
+            fingerprint,
+        })
+        .await?
+        == "ok")
+}
+
+async fn oidc_compromise(realm: &str, generation: &str) -> Result<bool, Error> {
+    let expected: i64 = generation.parse().map_err(|_| Error::Configuration)?;
+    if uuid::Uuid::parse_str(realm).is_err() || expected < 1 {
+        return Err(Error::Configuration);
+    }
+    let (url, ca) = configuration()?;
+    let storage = Storage::connect(&url, &ca).await?;
+    storage.oidc_signing_compromise(realm, expected).await
+}
+
+async fn oidc_status(realm: &str) -> Result<bool, Error> {
+    if uuid::Uuid::parse_str(realm).is_err() {
+        return Err(Error::Configuration);
+    }
+    let (url, ca) = configuration()?;
+    let storage = Storage::connect(&url, &ca).await?;
+    let Some(status) = storage.oidc_signing_status(realm).await? else {
+        return Ok(false);
+    };
+    let output = format!(
+        "active_kid={}\ngeneration={}\nissuance_enabled={}\nstate={}\n",
+        status.kid, status.generation, status.enabled, status.state
+    );
+    std::io::stdout()
+        .write_all(output.as_bytes())
+        .map_err(|_| Error::Unavailable)?;
+    Ok(true)
 }

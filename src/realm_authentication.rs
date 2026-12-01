@@ -26,6 +26,7 @@ mod access;
 mod account;
 mod admin;
 mod mfa;
+mod oidc;
 mod recovery;
 mod security;
 mod submission;
@@ -124,13 +125,54 @@ async fn handle(
     }
     let r = parts[1];
     let route = parts[2..].join("/");
+    if matches!(
+        route.as_str(),
+        ".well-known/openid-configuration" | "oidc/jwks"
+    ) {
+        return oidc::metadata(app, request, r, route == "oidc/jwks").await;
+    }
+    if route == "oidc/authorize" {
+        return oidc::authorize(app, request, r).await;
+    }
+    if route == "oidc/token" {
+        return oidc::token(app, request, r).await;
+    }
+    if route == "oidc/userinfo" {
+        return oidc::userinfo(app, request, r).await;
+    }
+    if let Some(interaction) = route.strip_prefix("oidc/interaction/")
+        && directory::uuid(interaction)
+    {
+        return oidc::interaction(app, request, r, interaction).await;
+    }
+    let application_revoke = route
+        .strip_prefix("account/applications/")
+        .and_then(|s| s.strip_suffix("/revoke"))
+        .filter(|s| directory::uuid(s));
+    if route == "account/applications" || application_revoke.is_some() {
+        return oidc::account(app, request, r, application_revoke, &source, hx).await;
+    }
     if route == "mfa"
         || route.starts_with("mfa/")
         || route == "account/security"
         || route.starts_with("account/security/")
         || route.starts_with("recover-mfa")
     {
-        return mfa::handle(app, request, r, &route, hx).await;
+        let scoped_browser =
+            if request.method() == Method::GET && (route == "mfa" || route.starts_with("mfa/")) {
+                sec::cookie(request.headers(), &cookie_name(r, Some("oidc")))
+                    .map(|value| sec::digest(&value))
+            } else {
+                None
+            };
+        let mut response = mfa::handle(app, request, r, &route, hx).await?;
+        if response.status().is_success()
+            && let Some(browser) = scoped_browser
+            && let Ok(Some(callback)) = app.storage.oidc_browser_callback(r, &browser).await
+        {
+            oidc::attach_callback_origin(&mut response, &callback);
+        }
+        return Ok(response);
     }
     let target = if parts.len() == 6
         && parts[2] == "account"
@@ -219,6 +261,25 @@ async fn handle(
         }
     }
     if route == "account" {
+        if let (Some(session), Some(browser)) = (
+            session.as_ref(),
+            sec::cookie(&h, &cookie_name(r, Some("oidc"))).map(|b| sec::digest(&b)),
+        ) && let Some(interaction) = app
+            .storage
+            .oidc_pending_for_browser(r, &browser, session)
+            .await
+            .map_err(|_| {
+                Failure::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Sign-in is temporarily unavailable.",
+                )
+            })?
+        {
+            return Ok(nav(
+                &format!("/realms/{r}/oidc/interaction/{interaction}"),
+                hx,
+            ));
+        }
         let destination = if query == "password-saved=1" {
             "password?saved=1"
         } else {

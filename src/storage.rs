@@ -3,6 +3,7 @@
 mod administrator;
 pub(crate) mod directory;
 mod mfa_keys;
+pub(crate) mod oidc_applications;
 pub(crate) mod realm;
 mod schema;
 

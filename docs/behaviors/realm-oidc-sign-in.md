@@ -1,6 +1,6 @@
 # Realm OIDC sign-in
 
-Status: agreed product behavior, awaiting implementation. The maintainer
+Status: implementation under validation; independent review and acceptance remain open. The maintainer
 confirmed per-application approval mode, scope limits, remembered consent,
 self-service revocation and reuse of a compliant realm session on 2026-11-29.
 Protocol and operator choices are proposed in [ADR 0009](../adr/0009-realm-oidc-issuer.md).
@@ -14,25 +14,24 @@ federated logout remain later roadmap work.
 
 ## Scenarios and verification
 
-Each row is a Given/When/Then example. The coverage column refers exclusively
-to the discovery artifacts. Every row still requires integrated bloc coverage.
+Each row is a Given/When/Then example. The coverage column identifies integrated author tests; independent verification and maintainer review remain open.
 
-| ID | Given | When | Then | Reference coverage |
+| ID | Given | When | Then | Integrated evidence |
 |---|---|---|---|---|
-| realm-oidc-01 | A newly registered client | The administrator opens settings | It starts disabled with individual consent and identifier-only access | Screen walkthrough |
-| realm-oidc-02 | An enabled client with administrative approval | A compliant realm session requests permitted sign-in | The client receives a code without an individual prompt | Administrative approval scenario |
-| realm-oidc-03 | Individual consent is required | The user approves the first request and returns with the same scopes | The next ordinary request reuses the grant and session | Existing grant scenario |
-| realm-oidc-04 | Only the identifier is approved | The user refuses an additional email request | The client receives access_denied and the previous grant still works | Refusal scenario |
-| realm-oidc-05 | The administrator enables name and email | The client requests both and the user approves | UserInfo returns the subject, available name and email with the actual verification status | Expansion scenario |
-| realm-oidc-06 | Email is disabled for a client | The client requests email | The client receives invalid_scope | Scope allowlist scenario |
-| realm-oidc-07 | One account uses clients on two redirect hosts | Both clients authenticate it | Each sector has a stable, distinct subject. Two clients on the same host receive the same subject | Pairwise subject scenario |
-| realm-oidc-08 | A grant, pending code and access token exist | The user revokes the grant in My Account | The old code and UserInfo token fail. The user stays signed in and can consent again | Database revocation scenario and separate screen walkthrough |
-| realm-oidc-09 | No compliant session or grant is available | The client requests silent authorization | It receives login_required or consent_required according to the missing prerequisite | Two silent-request scenarios |
-| realm-oidc-10 | Two serving replicas receive the same valid code | Both attempt redemption | Only one returns tokens | Concurrent exchange scenario |
-| realm-oidc-11 | An administrator changes mode or disables a client | An older consent form, code or token is presented | The new policy applies immediately and old authority cannot be restored by re-enabling | Pending product integration; preview covers confirmation |
-| realm-oidc-12 | A valid request needs password and MFA | The user completes realm authentication or cancels | Completion resumes the bound request exactly once. Cancellation yields no code | Pending real realm integration |
-| realm-oidc-13 | A callback is unregistered or belongs to another realm | The client starts authorization | The browser sees a local error without a redirect to that callback | Pending real realm integration |
-| realm-oidc-14 | A successor signing key is staged | The operator activates it after the minimum window | A warm RP accepts the new signatures and can verify unexpired predecessor tokens | Guarded rotation and overlap scenarios |
+| realm-oidc-01 | A newly registered client | The administrator opens settings | It starts disabled with individual consent and identifier-only access | `tests/realm_oidc.rs::oidc_c02` on PostgreSQL 17 and 18; `browser_oidc_applications` on PostgreSQL 17 verifies the live HTTPS flow and grouped controls at 1280 and 390 pixels |
+| realm-oidc-02 | An enabled client with administrative approval | A compliant realm session requests permitted sign-in | The client receives a code without an individual prompt | `oidc_c10`; `browser_oidc_reference` admin mode |
+| realm-oidc-03 | Individual consent is required | The user approves the first request and returns with the same scopes | The next ordinary request reuses the grant and session | `oidc_c16`, `oidc_c17` |
+| realm-oidc-04 | Only the identifier is approved | The user refuses an additional email request | The client receives access_denied and the previous grant still works | `oidc_c18` |
+| realm-oidc-05 | The administrator enables name and email | The client requests both and the user approves | UserInfo returns the subject, available name and email with the actual verification status | `oidc_c16`, `oidc_c30` |
+| realm-oidc-06 | Email is disabled for a client | The client requests email | The client receives invalid_scope | `oidc_c09` |
+| realm-oidc-07 | One account uses clients on two redirect hosts | Both clients authenticate it | Each sector has a stable, distinct subject. Two clients on the same host receive the same subject | `oidc_c32`; `browser_oidc_reference` restore (lifecycle coverage under review) |
+| realm-oidc-08 | A grant, pending code and access token exist | The user revokes the grant in My Account | The old code and UserInfo token fail. The user stays signed in and can consent again | `oidc_c22`, `oidc_c23`, `oidc_c24` |
+| realm-oidc-09 | No compliant session or grant is available | The client requests silent authorization | It receives login_required or consent_required according to the missing prerequisite | `oidc_c11` |
+| realm-oidc-10 | Two serving replicas receive the same valid code | Both attempt redemption | Only one returns tokens | `oidc_c29` (two service processes) |
+| realm-oidc-11 | An administrator changes mode or disables a client | An older consent form, code or token is presented | The new policy applies immediately and old authority cannot be restored by re-enabling | `oidc_c25`; `browser_oidc_applications` |
+| realm-oidc-12 | A valid request needs password and MFA | The user completes realm authentication or cancels | Completion resumes the bound request exactly once. Cancellation yields no code | `oidc_c13`, `oidc_c14`; `browser_oidc_reference` |
+| realm-oidc-13 | A callback is unregistered or belongs to another realm | The client starts authorization | The browser sees a local error without a redirect to that callback | `oidc_c08` |
+| realm-oidc-14 | A successor signing key is staged | The operator activates it after the minimum window | A warm RP accepts the new signatures and can verify unexpired predecessor tokens | `oidc_c33`, `oidc_c35`; `browser_oidc_reference` warm RP |
 
 The reproducible reference checks, per-major results, and official condition
 names are in
