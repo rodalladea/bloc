@@ -28,6 +28,6 @@
 {% endif %}
 {% if p.state != "mfa-totp" && p.state != "mfa-admin-recovery" && p.state != "mfa-recovery-entry" && p.state != "mfa-recovery-password" %}<div class="settings-actions">
 {% if p.state.starts_with("mfa-webauthn-") %}<a class="ui-button ui-button--ghost" data-webauthn-fallback href="{{ p.base }}/mfa/methods" hx-boost="false">Use another method</a>{% endif %}
-<form action="{{ p.base }}/mfa/cancel" method="post"><input type="hidden" name="csrf" value="{{ p.csrf }}"><button class="ui-button--secondary" type="submit">{% if p.title == "Replace your factors" %}Cancel recovery{% else if p.state == "mfa-required" %}Sign out{% else if p.state == "mfa-no-recovery" %}Return to sign in{% else %}Cancel{% endif %}</button></form>
+<form action="{{ p.base }}/mfa/cancel" method="post" hx-boost="false"><input type="hidden" name="csrf" value="{{ p.csrf }}"><button class="ui-button--secondary" type="submit">{% if p.title == "Replace your factors" %}Cancel recovery{% else if p.state == "mfa-required" %}Sign out{% else if p.state == "mfa-no-recovery" %}Return to sign in{% else %}Cancel{% endif %}</button></form>
 </div>
 {% endif %}

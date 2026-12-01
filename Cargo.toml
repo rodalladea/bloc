@@ -1,6 +1,6 @@
 [package]
 name = "bloc"
-version = "0.7.5"
+version = "0.8.0"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
@@ -32,6 +32,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = "1"
 uuid = { version = "1", features = ["serde"] }
+jsonwebtoken = { version = "=10.4.0", features = ["aws_lc_rs"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

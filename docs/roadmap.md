@@ -15,6 +15,9 @@ before treating a milestone as an implementation task.
 3. **OIDC/OAuth issuer:** client registration and exact redirect validation,
    discovery/JWKS, authorization code with PKCE, consent/scopes, token validation,
    refresh rotation/revocation, signing-key lifecycle, conformance tests.
+   The [first realm sign-in behavior](behaviors/realm-oidc-sign-in.md) and
+   [proposed issuer decision](adr/0009-realm-oidc-issuer.md) cover the first
+   confidential web client. Product implementation is pending.
 4. **Provider brokering:** configurable OIDC providers, enabled-provider selection
    in login, safe callback handling, explicit linking/unlinking, secret management.
    Provider-specific OAuth login needs provider-specific identity verification.

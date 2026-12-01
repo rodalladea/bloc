@@ -10,6 +10,8 @@ pub struct Config {
     pub proxies: Vec<IpNet>,
     pub abuse_key: [u8; 32],
     pub(crate) mfa_keyring: Option<crate::mfa::Keyring>,
+    pub(crate) oidc_keyring: Option<crate::oidc_keys::Keyring>,
+    pub(crate) oidc_limits: [i32; 3],
 }
 fn file(name: &str, limit: usize) -> Result<Vec<u8>, Error> {
     let path = env::var_os(name).ok_or(Error::Configuration)?;
@@ -46,7 +48,23 @@ impl Config {
             proxies,
             abuse_key,
             mfa_keyring: None,
+            oidc_keyring: None,
+            oidc_limits: [20, 10, 30],
         })
+    }
+    /// Configure per-source per-minute budgets for authorize, token and UserInfo.
+    pub fn with_oidc_limits(mut self, limits: [i32; 3]) -> Result<Self, Error> {
+        if limits.iter().any(|limit| !(1..=30).contains(limit)) {
+            return Err(Error::Configuration);
+        }
+        self.oidc_limits = limits;
+        Ok(self)
+    }
+    /// Load operator-mounted per-realm issuer keys.
+    pub fn with_oidc_keyring(mut self, path: &std::path::Path) -> Result<Self, Error> {
+        self.oidc_keyring =
+            Some(crate::oidc_keys::Keyring::load(path).map_err(|_| Error::Configuration)?);
+        Ok(self)
     }
     pub fn with_mfa_keyring(mut self, path: &std::path::Path) -> Result<Self, Error> {
         self.mfa_keyring = Some(crate::mfa::Keyring::load(path).map_err(|_| Error::Configuration)?);
@@ -61,12 +79,13 @@ impl Config {
         let url = String::from_utf8(file("BLOC_DATABASE_URL_FILE", 16384)?)
             .map_err(|_| Error::Configuration)?;
         let ca = PathBuf::from(env::var_os("BLOC_DATABASE_CA_FILE").ok_or(Error::Configuration)?);
-        Ok((
-            Self::new(&origin, &proxies, abuse_key)?.with_mfa_keyring(&PathBuf::from(
-                env::var_os("BLOC_MFA_KEYRING_FILE").ok_or(Error::Configuration)?,
-            ))?,
-            Storage::lazy(url.trim(), &ca)?,
-        ))
+        let mut config = Self::new(&origin, &proxies, abuse_key)?.with_mfa_keyring(
+            &PathBuf::from(env::var_os("BLOC_MFA_KEYRING_FILE").ok_or(Error::Configuration)?),
+        )?;
+        if let Some(path) = env::var_os("BLOC_OIDC_KEYRING_FILE") {
+            config = config.with_oidc_keyring(&PathBuf::from(path))?;
+        }
+        Ok((config, Storage::lazy(url.trim(), &ca)?))
     }
     pub fn trusts(&self, peer: IpAddr) -> bool {
         self.proxies.iter().any(|range| range.contains(&peer))

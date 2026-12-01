@@ -5,6 +5,14 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-01
+
+### Added
+
+- Add realm application registration and an OIDC sign-in implementation for
+  evaluation, with consent, UserInfo and signing-key operations. Protocol
+  conformance and maintainer security review remain pending.
+
 ## 0.7.5 - 2026-11-29
 
 ### Changed

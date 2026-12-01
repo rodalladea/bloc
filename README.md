@@ -9,8 +9,8 @@ Connect, OAuth authorization for third-party applications, and SAML federation.
 setup, sign-in, sessions, password change, operator recovery and administration
 home now use shared PostgreSQL. Production authentication approval remains blocked
 on full acceptance and MFA. Realm-user authentication and My Account are under
-acceptance testing; provider configuration, OIDC/OAuth token issuance and SAML
-are not implemented.
+acceptance testing. Realm OIDC sign-in and token issuance are under implementation
+and validation; external identity provider configuration and SAML are not implemented.
 
 Administrator entry opens the last available realm in this browser, the sole
 realm, or the realm list. The workspace menu switches realms and exposes explicit
@@ -26,6 +26,8 @@ Realm users also have policy-controlled TOTP and WebAuthn second factors,
 recovery and personal factor management. These changes remain under validation;
 see the [agreed behavior](docs/behaviors/realm-two-factor-authentication.md) and
 [MFA operations runbook](docs/realm-mfa-operations.md) for the acceptance gates.
+The [realm OIDC signing runbook](docs/realm-oidc-operations.md) describes key
+provisioning, rotation, restore and incident procedures for the work in progress.
 
 ## Run locally
 

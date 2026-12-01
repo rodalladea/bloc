@@ -23,6 +23,9 @@ REALM_AUTH_TESTS += ("realm_mfa_c04", "realm_mfa_c17", "realm_mfa_c63", "realm_m
 REALM_AUTH_BROWSER_TESTS = ("realm_mfa_screen_contract", "realm_mfa_browser_contract","realm_mfa_account_browser",) + tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) + ("realm_auth_c19", "realm_auth_c30", "realm_auth_c39", "realm_auth_c62")
 DIRECTORY_TESTS = tuple(f"directory_c{i:02}" for i in range(1,38)) + ("directory_input_refusals", "directory_response_policy", "directory_realm_upgrade", "directory_workspace_navigation")
 DIRECTORY_BROWSER_TESTS = tuple("directory_screen_"+s for s in ("t1","t2","t3","u1","u2","u3")) + ("directory_browser_interactions", "directory_browser_workspace")
+OIDC_TESTS = tuple(f"oidc_c{i:02}" for i in range(1, 12)) + ("oidc_c12", "oidc_c13", "oidc_c14", "oidc_csp_scope", "oidc_c15", "oidc_c16", "oidc_c17", "oidc_c18", "oidc_c19", "oidc_c20", "oidc_c21", "oidc_c22", "oidc_c23", "oidc_c24", "oidc_c25_approval_forms", "oidc_c25", "oidc_c26", "oidc_c27", "oidc_c28", "oidc_c29", "oidc_c30", "oidc_c31", "oidc_c32", "oidc_c33", "oidc_operator_keyproof", "oidc_operator_compromise", "oidc_c34", "oidc_overlap_partial", "oidc_c36_fence_partial", "oidc_c36", "oidc_c37_audit_partial", "oidc_c37", "oidc_c39", "oidc_c40", "oidc_c41", "oidc_c42", "oidc_limit_instances", "oidc_authorize_shared_admission", "oidc_login_continuation", "oidc_login_expiry", "oidc_prompt_login_fresh")
+OIDC_BROWSER_TESTS = ("browser_oidc_applications", "browser_oidc_reference", "oidc_c35",)
+OIDC_EXTERNAL_TESTS = ("oidc_oidf_provider_plan", "oidc_c43_processes", "oidc_c43")
 
 ADMIN_TESTS = (
     "throttled_post_forms_remain_usable", "throttled_form_issuance_requires_reload", "admission_full_contract", "admission_http_retry_capacity", "authority_http_matrix", "streaming_form_bounds",
@@ -100,8 +103,8 @@ def realm_legacy_binary(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cached-images", action="store_true", help="Use already present pinned fixture images without pulling")
-    parser.add_argument("--proof", choices=DIRECTORY_TESTS+DIRECTORY_BROWSER_TESTS+REALM_AUTH_TESTS+REALM_AUTH_BROWSER_TESTS, help="Run one exact proof with --target")
-    parser.add_argument("--target", choices=("realm_user_management", "realm_authentication"), help="Run only the directory feature target")
+    parser.add_argument("--proof", choices=DIRECTORY_TESTS+DIRECTORY_BROWSER_TESTS+REALM_AUTH_TESTS+REALM_AUTH_BROWSER_TESTS+OIDC_TESTS+OIDC_BROWSER_TESTS+OIDC_EXTERNAL_TESTS, help="Run one exact proof with --target")
+    parser.add_argument("--target", choices=("realm_user_management", "realm_authentication", "realm_oidc"), help="Run only the selected feature target")
     parser.add_argument("--major", type=int, choices=(17, 18), help="Run one database major; default runs both")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--browser-python", help="Playwright Python; requires a pinned local HTTPS proxy on4443")
@@ -131,7 +134,7 @@ def main():
         parser.error("--browser-python and --tls-spki are required together")
     if args.proof and not args.target:
         parser.error("--proof requires --target")
-    if args.proof in REALM_AUTH_BROWSER_TESTS + DIRECTORY_BROWSER_TESTS and not args.browser_python:
+    if args.proof in REALM_AUTH_BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + OIDC_BROWSER_TESTS and not args.browser_python:
         parser.error("this proof requires --browser-python and --tls-spki")
     args.output.mkdir(parents=True, exist_ok=False)
     legacy = None
@@ -173,12 +176,15 @@ def main():
                     environment["BLOC_MFA_LEGACY_BINARY"]=retained_mfa
                 if args.browser_python:
                     environment |= {"BLOC_BROWSER_PYTHON": args.browser_python, "BLOC_TEST_SPKI": args.tls_spki, "BLOC_DIRECTORY_BROWSER_EVIDENCE":str(args.output / f"browser-{major}")}
-                selection = ["--skip", "realm_mfa_browser_reference_code", "--skip", "native_service_capacity", "--skip", "realm_auth_native_capacity", "--skip", "realm_mfa_native_capacity"]
+                selection = ["--skip", "realm_mfa_browser_reference_code", "--skip", "native_service_capacity", "--skip", "realm_auth_native_capacity", "--skip", "realm_mfa_native_capacity", "--skip", "oidc_c43_worker"]
+                for proof in OIDC_EXTERNAL_TESTS:
+                    if args.proof != proof:
+                        selection += ["--skip", proof]
                 if not args.browser_python:
-                    selection += ["--skip", "browser_", "--skip", "directory_screen_"]
+                    selection += ["--skip", "browser_", "--skip", "oidc_c35", "--skip", "directory_screen_"]
                     for proof in REALM_AUTH_BROWSER_TESTS:
                         selection += ["--skip", proof]
-                targets = ["--test", args.target] if args.target else ["--lib", "--test", "setup_storage", "--test", "operator", "--test", "storage_tls", "--test", "administrator_access", "--test", "administrator_operations", "--test", "realm_user_management", "--test", "realm_authentication"]
+                targets = ["--test", args.target] if args.target else ["--lib", "--test", "setup_storage", "--test", "operator", "--test", "storage_tls", "--test", "administrator_access", "--test", "administrator_operations", "--test", "realm_user_management", "--test", "realm_authentication", "--test", "realm_oidc"]
                 print(f"Running PostgreSQL {major} regression tests", flush=True)
                 run = run_logged(
                     ["cargo", "test", "--locked", *targets, *(["realm_mfa_"] if args.mfa_operations else [args.proof] if args.proof else []),
@@ -191,8 +197,8 @@ def main():
                                 "repo_digests": identity.get("RepoDigests"), "exit_code": run.returncode})
                 (args.output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
                 run.check_returncode()
-                inventory = security_tests if args.mfa_security else recovery_tests if args.mfa_recovery else MFA_POLICY_TESTS if args.mfa_policy else tuple(f"realm_mfa_c{i:02}" for i in range(49,59)) if args.mfa_account else tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) if args.mfa_webauthn else tuple(t for t in REALM_AUTH_TESTS if t.startswith("realm_mfa_")) if args.mfa_operations else (args.proof,) if args.proof else (REALM_AUTH_TESTS if args.target == "realm_authentication" else DIRECTORY_TESTS) if args.target else TESTS + ADMIN_TESTS + OPERATIONS_TESTS + WORKER_TESTS + DIRECTORY_TESTS + REALM_AUTH_TESTS
-                browser_inventory = REALM_AUTH_BROWSER_TESTS if args.target == "realm_authentication" else DIRECTORY_BROWSER_TESTS if args.target else BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + REALM_AUTH_BROWSER_TESTS
+                inventory = security_tests if args.mfa_security else recovery_tests if args.mfa_recovery else MFA_POLICY_TESTS if args.mfa_policy else tuple(f"realm_mfa_c{i:02}" for i in range(49,59)) if args.mfa_account else tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) if args.mfa_webauthn else tuple(t for t in REALM_AUTH_TESTS if t.startswith("realm_mfa_")) if args.mfa_operations else (args.proof,) if args.proof else (REALM_AUTH_TESTS if args.target == "realm_authentication" else OIDC_TESTS if args.target == "realm_oidc" else DIRECTORY_TESTS) if args.target else TESTS + ADMIN_TESTS + OPERATIONS_TESTS + WORKER_TESTS + DIRECTORY_TESTS + REALM_AUTH_TESTS + OIDC_TESTS
+                browser_inventory = REALM_AUTH_BROWSER_TESTS if args.target == "realm_authentication" else OIDC_BROWSER_TESTS if args.target == "realm_oidc" else DIRECTORY_BROWSER_TESTS if args.target else BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + REALM_AUTH_BROWSER_TESTS + OIDC_BROWSER_TESTS
                 for test in inventory + (() if args.proof or args.mfa_operations or args.mfa_webauthn or args.mfa_account or args.mfa_policy or args.mfa_recovery or args.mfa_security else browser_inventory if args.browser_python else ()):
                     if f"test {test} ... ok" not in run.stdout:
                         raise RuntimeError(f"named proof did not run: {test}")

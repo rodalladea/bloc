@@ -26,6 +26,10 @@ impl Browser {
 
     pub async fn with_storage(storage: bloc::storage::Storage) -> Self {
         let config = Config::new("https://bloc.example.test", "127.0.0.1/32", [7; 32]).unwrap();
+        Self::with_config(storage, config).await
+    }
+
+    pub async fn with_config(storage: bloc::storage::Storage, config: Config) -> Self {
         Self {
             app: router(Application::new(storage, config).await.unwrap()),
             cookies: BTreeMap::new(),

@@ -1,0 +1,101 @@
+// Adaptation of the designated openid-client 6.9.1 reference RP for the live bloc fixture.
+import https from 'node:https';
+import fs from 'node:fs';
+import readline from 'node:readline';
+import {pathToFileURL} from 'node:url';
+import path from 'node:path';
+
+const rp = await import(pathToFileURL(path.join(process.env.BLOC_REFERENCE_MODULES, 'openid-client/build/index.js')).href);
+const jose = await import(pathToFileURL(path.join(process.env.BLOC_REFERENCE_MODULES, 'jose/dist/webapi/index.js')).href);
+const issuer = process.env.BLOC_REFERENCE_ISSUER;
+const redirect = 'https://rp.example.test:4444/callback';
+const ca = fs.readFileSync(process.env.BLOC_TEST_TLS_CERT);
+const configurations = new Map();
+const interactions = new Map();
+const previous = new Map();
+const previousAccess = new Map();
+
+// Connect to the loopback proxy while retaining TLS hostname and certificate verification.
+function loopbackFetch(input, options = {}) {
+  const target = new URL(input);
+  if (target.origin !== 'https://bloc.example.test:4443') throw new Error('unexpected issuer origin');
+  const headers = Object.fromEntries(new Headers(options.headers).entries());
+  headers.host = 'bloc.example.test:4443';
+  const body = options.body == null ? undefined : Buffer.from(String(options.body));
+  if (body) headers['content-length'] = String(body.length);
+  return new Promise((resolve, reject) => {
+    const req = https.request({hostname:'127.0.0.1',port:4443,servername:'bloc.example.test',ca,method:options.method || 'GET',path:target.pathname + target.search,headers}, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve(new Response(Buffer.concat(chunks), {status:res.statusCode,headers:res.headers})));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+async function configuration(client, secret) {
+  if (!configurations.has(client)) {
+    const config = await rp.discovery(new URL(issuer), client, {}, rp.ClientSecretBasic(secret), {
+      [rp.customFetch]:loopbackFetch,
+      execute:[rp.enableNonRepudiationChecks],
+    });
+    configurations.set(client, config);
+  }
+  return configurations.get(client);
+}
+async function action(input) {
+  if (input.operation === 'start') {
+    const config = await configuration(input.client,input.secret);
+    const verifier = rp.randomPKCECodeVerifier();
+    const state = rp.randomState();
+    const nonce = rp.randomNonce();
+    const query = {redirect_uri:redirect,scope:'openid',state,nonce,code_challenge:await rp.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256'};
+    if (input.prompt) query.prompt=input.prompt;
+    const target = rp.buildAuthorizationUrl(config,query);
+    interactions.set(state,{config,verifier,nonce,client:input.client});
+    return {url:target.href};
+  }
+  if (input.operation === 'finish') {
+    const url = new URL(input.url);
+    const state = url.searchParams.get('state');
+    const flow = interactions.get(state);
+    if (!flow) throw new Error('unknown state');
+    interactions.delete(state);
+    const tokens = await rp.authorizationCodeGrant(flow.config,url,{pkceCodeVerifier:flow.verifier,expectedState:state,expectedNonce:flow.nonce,idTokenExpected:true});
+    const claims = tokens.claims();
+    const info = await rp.fetchUserInfo(flow.config,tokens.access_token,claims.sub);
+    if (claims.iss !== issuer || Object.keys(info).length !== 1 || info.sub !== claims.sub) throw new Error('unexpected claims');
+    const response = await loopbackFetch(issuer + '/oidc/jwks');
+    if (response.status !== 200) throw new Error('JWKS unavailable');
+    const verified = await jose.jwtVerify(tokens.id_token,jose.createLocalJWKSet(await response.json()),{issuer,audience:flow.client});
+    const signatureVerified = verified.protectedHeader.alg === 'RS256' && verified.payload.sub === claims.sub;
+    if (!previous.has(flow.client)) previous.set(flow.client,tokens.id_token);
+    if (!previousAccess.has(flow.client)) previousAccess.set(flow.client,tokens.access_token);
+    return {sub:claims.sub,kid:jose.decodeProtectedHeader(tokens.id_token).kid,signature_verified:signatureVerified};
+  }
+  if (input.operation === 'jwks') {
+    const response = await loopbackFetch(issuer + '/oidc/jwks');
+    if (response.status !== 200) throw new Error('JWKS unavailable');
+    return {kids:(await response.json()).keys.map(key=>key.kid)};
+  }
+  if (input.operation === 'old_access_status') {
+    const token=previousAccess.get(input.client);
+    if (!token) throw new Error('no previous access token');
+    const response=await loopbackFetch(issuer + '/oidc/userinfo',{headers:{authorization:'Bearer ' + token}});
+    return {status:response.status};
+  }
+  if (input.operation === 'verify_previous') {
+    const token=previous.get(input.client);
+    if (!token) throw new Error('no previous ID token');
+    const response=await loopbackFetch(issuer + '/oidc/jwks');
+    if (response.status !== 200) throw new Error('JWKS unavailable');
+    const verified=await jose.jwtVerify(token,jose.createLocalJWKSet(await response.json()),{issuer,audience:input.client});
+    return {sub:verified.payload.sub,kid:verified.protectedHeader.kid,signature_verified:verified.protectedHeader.alg === 'RS256' && typeof verified.payload.sub === 'string'};
+  }
+  throw new Error('unknown operation');
+}
+for await (const line of readline.createInterface({input:process.stdin,crlfDelay:Infinity})) {
+  try { process.stdout.write(JSON.stringify({ok:true,result:await action(JSON.parse(line))}) + '\n'); }
+  catch (error) { process.stdout.write(JSON.stringify({ok:false,error:error.code || error.name || 'error', detail:error.error || error.cause?.error || '', message:String(error.message).slice(0,200)}) + '\n'); }
+}

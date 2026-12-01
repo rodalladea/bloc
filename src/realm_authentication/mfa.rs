@@ -229,7 +229,21 @@ pub(super) async fn handle(
                 "This verification flow changed. Sign in again.",
             ));
         }
-        let mut response = nav(&format!("/realms/{r}/login?mfa-canceled=1"), hx);
+        let oidc_browser =
+            sec::cookie(&h, &cookie_name(r, Some("oidc"))).map(|value| sec::digest(&value));
+        let canceled = if let Some(browser) = oidc_browser {
+            app.storage
+                .oidc_cancel_login(r, &browser)
+                .await
+                .map_err(|_| realm_storage::Error::Storage)?
+        } else {
+            None
+        };
+        let mut response = if let Some((callback, state)) = canceled {
+            super::oidc::protocol_error(app, r, &callback, "access_denied", state.as_ref())?
+        } else {
+            nav(&format!("/realms/{r}/login?mfa-canceled=1"), hx)
+        };
         flow_cookie(&mut response, r, "");
         return Ok(response);
     }

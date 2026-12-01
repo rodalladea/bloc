@@ -31,7 +31,12 @@ pub fn spawn_service(
             .into(),
         Logs::Discard => std::process::Stdio::null(),
     };
-    std::process::Command::new(env!("CARGO_BIN_EXE_bloc"))
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_bloc"));
+    let oidc = directory.join("oidc-keyring");
+    if oidc.exists() {
+        command.env("BLOC_OIDC_KEYRING_FILE", oidc);
+    }
+    command
         .env("BLOC_DATABASE_URL_FILE", directory.join("runtime"))
         .env("BLOC_DATABASE_CA_FILE", &f.ca)
         .env("BLOC_ABUSE_KEY_FILE", directory.join("abuse"))
@@ -45,6 +50,20 @@ pub fn spawn_service(
         .unwrap()
 }
 pub async fn services(f: &Fixture, logs: Logs) -> Services {
+    services_inner(f, logs, None).await
+}
+pub async fn services_with_oidc(
+    f: &Fixture,
+    logs: Logs,
+    oidc_keyring: &std::path::Path,
+) -> Services {
+    services_inner(f, logs, Some(oidc_keyring)).await
+}
+async fn services_inner(
+    f: &Fixture,
+    logs: Logs,
+    oidc_keyring: Option<&std::path::Path>,
+) -> Services {
     let directory = std::env::temp_dir().join(format!(
         "bloc-services-{}-{}",
         std::process::id(),
@@ -55,6 +74,9 @@ pub async fn services(f: &Fixture, logs: Logs) -> Services {
     std::fs::write(directory.join("operator"), f.url("operator_user")).unwrap();
     std::fs::write(directory.join("abuse"), [7; 32]).unwrap();
     f.mfa_service_keyring(&directory).await;
+    if let Some(source) = oidc_keyring {
+        std::fs::copy(source, directory.join("oidc-keyring")).unwrap();
+    }
     let mut children = Vec::new();
     for port in [31001, 31002] {
         let child = spawn_service(f, &directory, port, logs);

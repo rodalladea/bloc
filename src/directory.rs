@@ -1,5 +1,6 @@
 //! Installation-administrator directory management and lifecycle control.
 
+mod applications;
 mod forms;
 mod read;
 mod resource;
@@ -67,6 +68,9 @@ fn version(value: &str) -> Option<i64> {
 }
 
 pub(crate) async fn handler(State(app): State<Application>, request: Request) -> Response {
+    if request.uri().path().split('/').nth(4) == Some("applications") {
+        return applications::handler(app, request).await;
+    }
     if request.uri().path().ends_with("/authentication")
         || request.uri().path().ends_with("/access-links")
         || request.uri().path().ends_with("/mfa-recovery")

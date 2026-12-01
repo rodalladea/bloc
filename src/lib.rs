@@ -13,6 +13,7 @@ pub mod config;
 pub mod credentials;
 mod directory;
 mod mfa;
+mod oidc_keys;
 pub mod operator;
 mod realm_authentication;
 pub mod request_security;
@@ -96,8 +97,15 @@ async fn readiness(State(app): State<Application>) -> (StatusCode, &'static str)
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct OidcFormOrigin(pub(crate) String);
+
 async fn security_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
+    let oidc_origin = response
+        .extensions()
+        .get::<OidcFormOrigin>()
+        .map(|value| value.0.clone());
     for (name, value) in [
         (
             "content-security-policy",
@@ -112,6 +120,16 @@ async fn security_headers(request: Request, next: Next) -> Response {
             response
                 .headers_mut()
                 .insert(name, HeaderValue::from_static(value));
+        }
+    }
+    if let Some(origin) = oidc_origin {
+        let policy = format!(
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self' {origin}; frame-ancestors 'none'"
+        );
+        if let Ok(value) = HeaderValue::from_str(&policy) {
+            response
+                .headers_mut()
+                .insert("content-security-policy", value);
         }
     }
     response
