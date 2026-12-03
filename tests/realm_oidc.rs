@@ -211,6 +211,14 @@ async fn oidc_c03() {
     let (_, h, _) = b.request("GET", &details(&id), &[]).await;
     assert!(!h.contains(&replacement));
     assert!(!h.contains(&secret));
+
+    let other = common::realm::OTHER;
+    create_realm(&mut b, other, "Other realm").await;
+    for view in ["setup", "configuration.json"] {
+        let path = format!("/admin/realms/{other}/applications/{id}/{view}");
+        let (status, _, _) = b.request("GET", &path, &[]).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
 }
 #[tokio::test]
 #[ignore = "TLS fixture"]

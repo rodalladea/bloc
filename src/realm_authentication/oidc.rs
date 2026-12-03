@@ -60,7 +60,7 @@ pub(super) async fn metadata(
             "This realm is unavailable.",
         ));
     }
-    let issuer = format!("{}/realms/{realm}", app.config.origin);
+    let issuer = app.config.realm_issuer(realm);
     let body = if jwks {
         let keys = app
             .storage
@@ -290,7 +290,7 @@ pub(super) async fn authorize(
             {
                 let mut query = destination.query_pairs_mut();
                 query.append_pair("code", &code);
-                query.append_pair("iss", &format!("{}/realms/{realm}", app.config.origin));
+                query.append_pair("iss", &app.config.realm_issuer(realm));
                 if let Some(state) = fields.get("state") {
                     query.append_pair("state", state);
                 }
@@ -451,7 +451,7 @@ pub(super) fn protocol_error(
     {
         let mut query = destination.query_pairs_mut();
         query.append_pair("error", error);
-        query.append_pair("iss", &format!("{}/realms/{realm}", app.config.origin));
+        query.append_pair("iss", &app.config.realm_issuer(realm));
         if let Some(state) = state {
             query.append_pair("state", state);
         }
@@ -535,7 +535,7 @@ pub(super) async fn interaction(
     {
         let mut query = destination.query_pairs_mut();
         query.append_pair("code", &code);
-        query.append_pair("iss", &format!("{}/realms/{realm}", app.config.origin));
+        query.append_pair("iss", &app.config.realm_issuer(realm));
         if let Some(state) = state {
             query.append_pair("state", &state);
         }
@@ -617,7 +617,7 @@ async fn resume(
     {
         let mut query = destination.query_pairs_mut();
         query.append_pair("code", &code);
-        query.append_pair("iss", &format!("{}/realms/{realm}", app.config.origin));
+        query.append_pair("iss", &app.config.realm_issuer(realm));
         if let Some(state) = result.state {
             query.append_pair("state", &state);
         }
@@ -938,7 +938,7 @@ pub(super) async fn token(
     if expires <= now {
         return Ok(token_error(StatusCode::BAD_REQUEST, "invalid_grant"));
     }
-    let mut claims = serde_json::json!({"iss":format!("{}/realms/{realm}",app.config.origin),"sub":sub,"aud":client,"iat":now,"exp":expires,"auth_time":auth_time});
+    let mut claims = serde_json::json!({"iss":app.config.realm_issuer(realm),"sub":sub,"aud":client,"iat":now,"exp":expires,"auth_time":auth_time});
     if let Some(nonce) = snapshot.nonce {
         claims["nonce"] = serde_json::Value::String(nonce);
     }

@@ -32,6 +32,9 @@ Each row is a Given/When/Then example. The coverage column identifies integrated
 | realm-oidc-12 | A valid request needs password and MFA | The user completes realm authentication or cancels | Completion resumes the bound request exactly once. Cancellation yields no code | `oidc_c13`, `oidc_c14`; `browser_oidc_reference` |
 | realm-oidc-13 | A callback is unregistered or belongs to another realm | The client starts authorization | The browser sees a local error without a redirect to that callback | `oidc_c08` |
 | realm-oidc-14 | A successor signing key is staged | The operator activates it after the minimum window | A warm RP accepts the new signatures and can verify unexpired predecessor tokens | `oidc_c33`, `oidc_c35`; `browser_oidc_reference` warm RP |
+| realm-oidc-15 | An administrator registers or edits an application | They add redirect URLs, remove a middle entry and save | Reopening settings shows the remaining exact addresses in order. A rejected host keeps the submitted list available for correction | `browser_oidc_applications` |
+| realm-oidc-16 | An administrator edits sign-in permissions | They choose an approval mode or open client credentials | The workspace picker supports keyboard selection. Credential rotation has its own disclosure. Without JavaScript, URLs and approval can be edited using the labeled HTML controls | `browser_oidc_applications` |
+| realm-oidc-17 | An administrator has registered a web application | They open Client setup after the one-time secret handoff or revisit it from Settings | They can find the realm issuer and discovery document, download the client's non-secret configuration and follow the instructions for the first login. Enablement guidance reflects the saved sign-in setting. | `browser_oidc_applications` |
 
 The reproducible reference checks, per-major results, and official condition
 names are in

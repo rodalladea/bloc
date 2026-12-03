@@ -26,6 +26,7 @@ Realm users also have policy-controlled TOTP and WebAuthn second factors,
 recovery and personal factor management. These changes remain under validation;
 see the [agreed behavior](docs/behaviors/realm-two-factor-authentication.md) and
 [MFA operations runbook](docs/realm-mfa-operations.md) for the acceptance gates.
+To connect a web application, follow the [OIDC application setup guide](docs/oidc-client-setup.md).
 The [realm OIDC signing runbook](docs/realm-oidc-operations.md) describes key
 provisioning, rotation, restore and incident procedures for the work in progress.
 

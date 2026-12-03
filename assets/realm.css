@@ -72,3 +72,13 @@
 
 .account-context.breadcrumbs { font-size: 12px; }
 .form-group h2[id] { scroll-margin-top: 20px; }
+
+.consent-scopes, .connected-applications { list-style: none; margin: 0; padding: 0; }
+.consent-scopes li { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+.consent-scopes li + li, .connected-applications li + li { border-top: 1px solid var(--hairline); }
+.consent-scopes svg { color: var(--muted); }
+.connected-applications { border-block: 1px solid var(--hairline); }
+.connected-applications li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding: 16px 0; }
+.connected-applications li > div { min-width: 0; overflow-wrap: anywhere; }
+.connected-applications h2 { margin: 0; }
+.connected-applications .ui-help { margin: 4px 0 0; }

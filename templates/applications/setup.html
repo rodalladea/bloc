@@ -1,0 +1,32 @@
+<section class="form-group client-setup" aria-labelledby="connection-title">
+  <div class="group-title connection-heading">
+    <h2 id="connection-title">Connection settings</h2>
+    <a class="ui-button ui-button--secondary" href="/admin/realms/{{ p.realm }}/applications/{{ p.client.id }}/configuration.json" download="bloc-oidc.json">Download configuration</a>
+  </div>
+  <dl class="connection-values">
+    <div><dt>Issuer URL</dt><dd><code>{{ p.issuer }}</code> <a class="text-link" href="{{ p.issuer }}/.well-known/openid-configuration">Discovery document</a></dd></div>
+    <div><dt>Client ID</dt><dd><code>{{ p.client.id }}</code></dd></div>
+    <div><dt>Client secret</dt><dd>Enter the secret you saved at registration in the application's server-side client secret field. If you lost it, <a href="/admin/realms/{{ p.realm }}/applications/{{ p.client.id }}#client-credentials">rotate the secret in Settings</a>.</dd></div>
+    <div><dt>Registered callback URLs</dt><dd><ul>{% for uri in p.client.redirects %}<li><code>{{ uri }}</code></li>{% endfor %}</ul></dd></div>
+    <div><dt>Flow</dt><dd>Authorization Code with PKCE (<code>S256</code>)</dd></div>
+    <div><dt>Token endpoint authentication</dt><dd>Client secret via HTTP Basic (<code>client_secret_basic</code>)</dd></div>
+    <div><dt>Scopes</dt><dd>Start with <code>openid</code>.{% if p.client.scopes.contains(&"profile".to_string()) %} Request <code>profile</code> for the display name.{% endif %}{% if p.client.scopes.contains(&"email".to_string()) %} Request <code>email</code> for the email address.{% endif %}</dd></div>
+  </dl>
+</section>
+<details class="ui-disclosure client-example">
+  <summary>Node.js backend example</summary>
+  <div class="ui-disclosure-body">
+    <p>For a custom backend, install <code>openid-client@6.9.1</code>, download the configuration and place <code>bloc-oidc.json</code> beside this module. Set <code>OIDC_CLIENT_SECRET</code> in the server environment.</p>
+    <pre tabindex="0" aria-label="OIDC provider module"><code>{% include "node-provider.mjs" %}</code></pre>
+    <p>Use the exported provider in your login and callback routes. Follow the library’s <a href="https://github.com/panva/openid-client/blob/v6.9.1/examples/oidc.ts" rel="noreferrer">authorization code example</a> with the registered callback and the scopes enabled for this application.</p>
+  </div>
+</details>
+<section class="form-group client-setup" aria-labelledby="test-sign-in">
+  <div class="group-title"><h2 id="test-sign-in">Try your first sign-in</h2></div>
+  <ol class="connection-steps">
+    <li>Save the provider in {{ p.client.name }} with one of the exact callback URLs above.</li>
+    {% if !p.client.enabled %}<li><strong>Sign-in is disabled.</strong> Open <a href="/admin/realms/{{ p.realm }}/applications/{{ p.client.id }}#enabled">Enable sign-in</a>, check the box and save the application.</li>{% endif %}
+    <li>Open {{ p.client.name }}, choose the provider you configured and sign in with an active {{ p.workspace.current.name }} user. {% if p.client.mode == "user" %}Approve the requested information when prompted. {% endif %}You should return to the application signed in.</li>
+  </ol>
+  <p class="connection-note">Token exchange requires an active realm signing key. Your bloc operator can check this if sign-in reaches the callback but fails to complete.</p>
+</section>
