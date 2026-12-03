@@ -5,6 +5,8 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-03
+
 ### Changed
 
 - Guide administrators from the one-time client secret to per-application OIDC
