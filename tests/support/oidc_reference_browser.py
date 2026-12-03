@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import signal
 import socket
 from pathlib import Path
@@ -140,11 +141,22 @@ try:
         submit_totp(page)
         expect(page.get_by_role('heading',name='Success admin')).to_be_visible(timeout=15000)
         page.goto('https://rp.example.test:4444/start?mode=user')
-        expect(page.get_by_text('Requested information',exact=True)).to_be_visible()
+        page.set_viewport_size({'width': 390, 'height': 844})
+        requested = page.get_by_role('region', name='Requested information')
+        expect(requested.get_by_text('Account identifier', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='Decline', exact=True)).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.get_by_role('button',name='Allow',exact=True).click()
         expect(page.get_by_role('heading',name='Success user')).to_be_visible(timeout=15000)
         assert results['admin']['sub'] == results['user']['sub']
         assert results['admin']['kid'] == 'first'
+        page.goto(issuer + '/account/applications')
+        grant = page.get_by_role('main').get_by_role('listitem').filter(has_text='Account identifier')
+        grant.get_by_role('link', name=re.compile('^Revoke access')).click()
+        expect(page.get_by_role('button', name='Revoke access', exact=True)).to_be_visible()
+        page.get_by_role('link', name='Cancel', exact=True).click()
+        expect(grant).to_be_visible()
+        page.set_viewport_size({'width': 1280, 'height': 900})
         command = [os.environ['BLOC_TEST_BINARY'],'oidc','keys','stage','--realm-id',realm,'--kid','next','--jwk-file',os.environ['BLOC_TEST_NEXT_JWK'],'--expected-generation','1']
         staged = subprocess.run(command, capture_output=True, text=True)
         assert staged.returncode == 0, 'staging failed'

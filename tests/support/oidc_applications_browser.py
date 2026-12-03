@@ -1,10 +1,20 @@
 """Live HTTPS application-administration flow with synthetic data."""
+import json
 import os
 import re
 import subprocess
+from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 origin = os.environ['BLOC_TEST_ORIGIN']
+
+
+def capture_settings(page, name):
+    if target := os.environ.get('BLOC_DIRECTORY_BROWSER_EVIDENCE'):
+        Path(target).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=Path(target) / f'application-{name}.png', full_page=True, animations='disabled')
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('BLOC_BROWSER_EXECUTABLE', pw.chromium.executable_path), args=['--no-proxy-server', '--host-resolver-rules=MAP bloc.example.test 127.0.0.1', '--ignore-certificate-errors-spki-list=' + os.environ['BLOC_TEST_SPKI']])
     page = browser.new_page(viewport={'width': 1280, 'height': 1000})
@@ -28,32 +38,128 @@ with sync_playwright() as pw:
     page.get_by_role('link', name='Register application', exact=True).click()
     expect(page.get_by_role('heading', name='Register application')).to_be_visible()
     page.get_by_label('Application name').fill('Reference Portal')
-    page.get_by_label('HTTPS redirect URIs').fill('https://rp.example.test/callback')
-    page.get_by_role('button', name='Save application', exact=True).click()
+    addresses = page.get_by_role('group', name='HTTPS redirect URIs')
+    urls = addresses.get_by_role('textbox')
+    add_url = addresses.get_by_role('button', name='Add URL')
+    urls.nth(0).fill('https://rp.example.test/callback')
+    add_url.click()
+    expect(urls.nth(1)).to_be_focused()
+    urls.nth(1).fill('https://rp.example.test/unused')
+    add_url.click()
+    urls.nth(2).fill('https://rp.example.test/second?source=app')
+    addresses.get_by_role('button', name='Remove redirect URL 2', exact=True).click()
+    expect(urls.nth(1)).to_be_focused()
+    page.get_by_role('button', name='Register application', exact=True).click()
     expect(page.locator('#client-secret')).to_be_visible()
     secret = page.locator('#client-secret').inner_text()
-    page.get_by_role('link', name='Continue to settings').click()
+    client_id = page.locator('#client-id').inner_text()
+    page.get_by_role('link', name='Open client setup').click()
+    expect(page.get_by_role('heading', name='Client setup')).to_be_visible()
+    expect(page.get_by_text('Sign-in is disabled.', exact=False)).to_be_visible()
+    issuer = realm.replace('/admin/realms/', '/realms/')
+    discovery = page.get_by_role('link', name='Discovery document')
+    expect(discovery).to_have_attribute('href', issuer + '/.well-known/openid-configuration')
+    metadata = discovery.evaluate('link => fetch(link.href).then(response => response.json())')
+    assert metadata['issuer'] == issuer
+    with page.expect_download() as result:
+        page.get_by_role('link', name='Download configuration').click()
+    download = result.value
+    assert download.suggested_filename == 'bloc-oidc.json'
+    data = json.loads(download.path().read_text())
+    assert data['issuer'] == issuer and data['client_id'] == client_id
+    assert data['discovery_url'] == discovery.get_attribute('href')
+    assert data['redirect_uris'] == ['https://rp.example.test/callback', 'https://rp.example.test/second?source=app']
+    assert data['scope'] == 'openid' and data['code_challenge_method'] == 'S256'
+    assert data['token_endpoint_auth_method'] == 'client_secret_basic'
+    assert 'client_secret' not in data and secret not in json.dumps(data)
+    assert secret not in page.content()
+    page.get_by_text('Node.js backend example', exact=True).click()
+    example = page.locator('.client-example pre')
+    expect(example).to_contain_text('OIDC_CLIENT_SECRET')
+    expect(example).to_contain_text('client.ClientSecretBasic(secret)')
+    page.get_by_text('Node.js backend example', exact=True).click()
+    export = page.get_by_role('link', name='Download configuration')
+    assert export.evaluate("""link => fetch(link.href, {credentials: 'omit', headers: {'HX-Request':'true'}})
+        .then(response => response.status)""") == 401
+    capture_settings(page, 'client-setup')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    capture_settings(page, 'client-setup-mobile')
+    page.set_viewport_size({'width': 1280, 'height': 1000})
+    page.get_by_role('navigation', name='Application pages').get_by_role('link', name='Settings', exact=True).click()
     expect(page.locator('body')).not_to_contain_text(secret)
+    expect(urls).to_have_count(2)
+    expect(urls.nth(0)).to_have_value('https://rp.example.test/callback')
+    expect(urls.nth(1)).to_have_value('https://rp.example.test/second?source=app')
     expect(page.get_by_label('Account identifier')).to_be_checked()
     expect(page.get_by_label('Display name')).not_to_be_checked()
     expect(page.get_by_label('Email address')).not_to_be_checked()
     expect(page.get_by_label('Enable sign-in')).not_to_be_checked()
-    for width in (1280, 390):
+    for width, theme in ((1280, 'light'), (1280, 'dark'), (390, 'dark'), (320, 'light')):
+        page.emulate_media(color_scheme=theme)
         page.set_viewport_size({'width': width, 'height': 1000})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), page.evaluate('Array.from(document.querySelectorAll("*"), e => ({tag:e.tagName, cls:e.className, right:e.getBoundingClientRect().right, width:e.getBoundingClientRect().width})).filter(x => x.right > innerWidth + 1)')
-        groups = page.locator('form.application-settings > section')
-        expect(groups).to_have_count(3)
-        assert groups.nth(0).bounding_box()['y'] < groups.nth(1).bounding_box()['y'] < groups.nth(2).bounding_box()['y']
+        expect(add_url).to_be_visible()
+        expect(page.get_by_role('combobox', name='Approval', exact=True)).to_have_attribute('aria-controls', re.compile(r'.+'))
+        capture_settings(page, f'settings-{width}-{theme}')
+        if width == 1280 and theme == 'dark':
+            picker = page.get_by_role('combobox', name='Approval', exact=True)
+            picker.click()
+            expect(page.get_by_role('option', name='Ask the user')).to_have_attribute('aria-selected', 'true')
+            capture_settings(page, 'approval-dark')
+            picker.press('Escape')
+    rotation = page.get_by_role('button', name='Rotate client secret')
+    expect(rotation).to_be_hidden()
+    page.get_by_text('Client credentials', exact=True).click()
+    expect(rotation).to_be_visible()
+    page.get_by_label('Display name').check()
+    urls.nth(1).fill('https://other.example.test/callback')
+    page.get_by_role('button', name='Save application', exact=True).click()
+    expect(page.get_by_role('alert')).to_contain_text('same host')
+    expect(urls.nth(1)).to_have_value('https://other.example.test/callback')
+    expect(page.get_by_label('Display name')).to_be_checked()
+    urls.nth(1).fill('https://rp.example.test/second?source=app')
     page.get_by_label('Enable sign-in').check()
     page.get_by_role('button', name='Save application', exact=True).click()
-    page.get_by_label('Approval').select_option('admin')
+    approval = page.get_by_role('combobox', name='Approval', exact=True)
+    approval.focus()
+    approval.press('ArrowDown')
+    expect(page.get_by_role('listbox', name='Approval')).to_be_visible()
+    approval.press('End')
+    approval.press('Enter')
+    expect(approval).to_have_text('Administrator approval')
     page.get_by_role('button', name='Save application', exact=True).click()
     expect(page.get_by_role('heading', name='Confirm application change')).to_be_visible()
     expect(page.locator('main')).to_contain_text('Reference Portal')
     page.get_by_role('link', name='Cancel', exact=True).click()
-    expect(page.get_by_label('Approval')).to_have_value('user')
+    expect(approval).to_have_text('Ask the user')
     expect(page.get_by_label('Enable sign-in')).to_be_checked()
+    app_pages = page.get_by_role('navigation', name='Application pages')
+    app_pages.get_by_role('link', name='Client setup').click()
+    expect(page.get_by_role('heading', name='Try your first sign-in')).to_be_visible()
+    expect(page.get_by_text('Sign-in is disabled.', exact=False)).to_have_count(0)
+    expect(page.get_by_text('profile', exact=True)).to_be_visible()
+    app_pages.get_by_role('link', name='Settings', exact=True).click()
+    plain = browser.new_context(java_script_enabled=False, storage_state=page.context.storage_state())
+    plain_page = plain.new_page()
+    plain_page.goto(page.url)
+    fallback = plain_page.get_by_role('textbox', name='HTTPS redirect URIs', exact=True)
+    expect(fallback).to_be_visible()
+    expect(fallback).to_have_value('https://rp.example.test/callback\nhttps://rp.example.test/second?source=app')
+    expect(plain_page.get_by_label('Approval', exact=True)).to_have_value('user')
+    maximum = [f'https://rp.example.test/updated/{i}' for i in range(1, 33)]
+    fallback.fill('\n'.join(maximum))
+    plain_page.get_by_role('button', name='Save application', exact=True).click()
+    expect(fallback).to_have_value('\n'.join(maximum))
+    plain.close()
+    page.reload()
+    expect(urls).to_have_count(32)
+    expect(urls.last).to_have_value(maximum[-1])
+    expect(add_url).to_be_disabled()
+    addresses.get_by_role('button', name='Remove redirect URL 32', exact=True).click()
+    expect(add_url).to_be_enabled()
     page.goto(realm + '/applications')
-    expect(page.locator('.application-row')).to_contain_text('Reference Portal')
-    expect(page.locator('.application-row')).to_contain_text('Enabled')
+    row = page.get_by_role('row').filter(has_text='Reference Portal')
+    expect(row.get_by_role('link', name='Reference Portal')).to_be_visible()
+    expect(row).to_contain_text('Enabled')
     browser.close()

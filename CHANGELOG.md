@@ -5,6 +5,15 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+### Changed
+
+- Guide administrators from the one-time client secret to per-application OIDC
+  setup, discovery, downloadable configuration and first sign-in instructions.
+
+- Add, edit and remove redirect URLs individually in application settings.
+  Group sign-in permissions with the themed approval picker and keep credential
+  rotation separate from saving settings. Clarify application lists and consent.
+
 ## 0.8.0 - 2026-12-01
 
 ### Added

@@ -1,0 +1,16 @@
+<section class="inline-confirm">
+  <h2>Clear saved approvals for {{ p.client.name }}?</h2>
+  <p>Changing approval mode or disabling sign-in clears this application’s saved user approvals.</p>
+  <form method="post" action="/admin/realms/{{ p.realm }}/applications/{{ p.client.id }}" hx-boost="false">
+    <input type="hidden" name="csrf" value="{{ p.csrf }}">
+    <input type="hidden" name="version" value="{{ p.client.version }}">
+    <input type="hidden" name="confirmed" value="true">
+    <input type="hidden" name="name" value="{{ p.client.name }}">
+    <input type="hidden" name="redirect_uris" value="{{ p.redirect_text }}">
+    <input type="hidden" name="approval_mode" value="{{ p.client.mode }}">
+    {% if p.client.enabled %}<input type="hidden" name="enabled" value="true">{% endif %}
+    {% if p.client.scopes.contains(&"profile".to_string()) %}<input type="hidden" name="profile" value="true">{% endif %}
+    {% if p.client.scopes.contains(&"email".to_string()) %}<input type="hidden" name="email" value="true">{% endif %}
+    <div class="actions"><a class="ui-button ui-button--secondary" href="/admin/realms/{{ p.realm }}/applications/{{ p.client.id }}">Cancel</a><button type="submit">Confirm change</button></div>
+  </form>
+</section>

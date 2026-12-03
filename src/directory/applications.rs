@@ -18,14 +18,17 @@ struct Page {
     workspace: crate::workspace::Workspace,
     email: String,
     realm: String,
+    issuer: String,
     csrf: String,
     list: bool,
     new: bool,
     confirm: bool,
+    setup: bool,
     secret: String,
     client: Client,
     rows: Vec<Client>,
     redirect_text: String,
+    redirect_error: String,
     feedback: String,
     title: String,
 }
@@ -99,17 +102,27 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
     let path = request.uri().path().to_owned();
     let hx = sec::one(request.headers(), "hx-request") == Some("true");
     let pieces: Vec<_> = path.trim_matches('/').split('/').collect();
-    if !(pieces.len() == 4 || pieces.len() == 5)
-        || pieces.get(3) != Some(&"applications")
-        || !uuid(pieces[2])
-        || pieces.len() == 5 && pieces[4] != "new" && !uuid(pieces[4])
-    {
+    let (realm, item, view) = match pieces.as_slice() {
+        ["admin", "realms", realm, "applications"] => (*realm, None, None),
+        ["admin", "realms", realm, "applications", item] if *item == "new" || uuid(item) => {
+            (*realm, Some(*item), None)
+        }
+        [
+            "admin",
+            "realms",
+            realm,
+            "applications",
+            item,
+            view @ ("setup" | "configuration.json"),
+        ] if uuid(item) => (*realm, Some(*item), Some(*view)),
+        _ => return failure(&path, StatusCode::NOT_FOUND, hx),
+    };
+    if !uuid(realm) {
         return failure(&path, StatusCode::NOT_FOUND, hx);
     }
-    let realm = pieces[2];
-    let id = pieces.get(4).copied().filter(|v| *v != "new");
+    let id = item.filter(|v| *v != "new");
     let is_get = request.method() == Method::GET || request.method() == Method::HEAD;
-    if !is_get && (pieces.len() == 5 && id.is_none()) {
+    if !is_get && (item == Some("new") || view.is_some()) {
         return failure(&path, StatusCode::NOT_FOUND, hx);
     }
     let headers = request.headers().clone();
@@ -148,15 +161,19 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
         Err(_) => return failure(&path, StatusCode::SERVICE_UNAVAILABLE, hx),
     };
     let mut p = Page {
+        issuer: app.config.realm_issuer(&workspace.current.id),
         workspace,
         email: owner.email,
         realm: realm.into(),
-        list: pieces.len() == 4 && is_get,
-        new: pieces.len() == 5 && id.is_none(),
+        list: item.is_none() && is_get,
+        new: item == Some("new"),
+        setup: view == Some("setup"),
         ..Page::default()
     };
     p.title = if p.list {
         "Applications"
+    } else if p.setup {
+        "Client setup"
     } else if p.new || id.is_none() {
         "Register application"
     } else {
@@ -169,6 +186,27 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
             Ok(_) => return failure(&path, StatusCode::NOT_FOUND, hx),
             Err(_) => return failure(&path, StatusCode::SERVICE_UNAVAILABLE, hx),
         };
+        if view == Some("configuration.json") {
+            let settings = serde_json::json!({
+                "issuer": p.issuer,
+                "discovery_url": format!("{}/.well-known/openid-configuration", p.issuer),
+                "client_id": p.client.id,
+                "redirect_uris": p.client.redirects,
+                "scope": "openid",
+                "response_type": "code",
+                "grant_type": "authorization_code",
+                "code_challenge_method": "S256",
+                "token_endpoint_auth_method": "client_secret_basic"
+            });
+            return (
+                [(
+                    header::CONTENT_DISPOSITION,
+                    "attachment; filename=\"bloc-oidc.json\"",
+                )],
+                axum::Json(settings),
+            )
+                .into_response();
+        }
         p.redirect_text = p.client.redirects.join("\n");
     } else if p.list {
         p.rows = match app.storage.oidc_clients(&session, realm, None).await {
@@ -184,6 +222,7 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
         };
         let action = value(&form, "action");
         let create = id.is_none();
+        p.new = create;
         let new_id = if create {
             match new_uuid() {
                 Ok(v) => v,
@@ -216,6 +255,8 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
             if let Some((u, h)) = callbacks(&p.redirect_text) {
                 uris = u;
                 host = h;
+            } else {
+                p.redirect_error = "Enter 1–32 distinct HTTPS URLs on the same host. Omit fragments, wildcards and credentials.".into();
             }
             enabled = checked(value(&form, "enabled")).unwrap_or(false);
             mode = if create {
@@ -238,18 +279,15 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
                 || email.is_none()
                 || checked(value(&form, "enabled")).is_none()
             {
-                p.new = create;
-                p.list = false;
-                p.title = if create {
-                    "Register application"
-                } else {
-                    "Application settings"
+                if name.is_empty() {
+                    p.feedback = "Enter an application name of up to 80 characters.".into();
+                } else if p.redirect_error.is_empty() {
+                    p.feedback = "Review the approval and sign-in settings.".into();
                 }
-                .into();
-                p.feedback =
-                    "Enter an application name and exact HTTPS redirect addresses on one host."
-                        .into();
-                p.client.name = name.clone();
+                p.client.name = value(&form, "name").to_owned();
+                p.client.enabled = enabled;
+                p.client.mode = mode.into();
+                p.client.scopes.clone_from(&scopes);
                 status = StatusCode::UNPROCESSABLE_ENTITY;
             }
         }
@@ -294,7 +332,12 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
                     p.client.name = if create { name } else { p.client.name };
                     p.list = false;
                     p.new = false;
-                    p.title = "Client secret".into();
+                    p.title = if create {
+                        "Application registered"
+                    } else {
+                        "Client secret rotated"
+                    }
+                    .into();
                 }
                 "ok" => {
                     return axum::response::Redirect::to(&format!(
@@ -316,8 +359,12 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
                     status = StatusCode::CONFLICT;
                 }
                 "host" | "invalid" => {
-                    p.feedback =
+                    p.redirect_error =
                         "Enter exact HTTPS redirect addresses on the registered host.".into();
+                    p.client.name = name;
+                    p.client.enabled = enabled;
+                    p.client.mode = mode.into();
+                    p.client.scopes = scopes;
                     status = StatusCode::UNPROCESSABLE_ENTITY;
                 }
                 _ => return failure(&path, StatusCode::NOT_FOUND, hx),

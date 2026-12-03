@@ -32,6 +32,10 @@ pub(crate) fn routes() -> Router<Application> {
             asset(CSS, include_str!("../assets/directory.css")),
         )
         .route(
+            "/assets/applications.js",
+            asset(JS, include_str!("../assets/applications.js")),
+        )
+        .route(
             "/assets/directory.js",
             asset(JS, include_str!("../assets/directory.js")),
         )

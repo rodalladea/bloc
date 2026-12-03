@@ -1,0 +1,26 @@
+{% if p.state == "oidc-revoke" %}
+<section class="inline-confirm">
+  <h2>What happens when you revoke access?</h2>
+  <p>The application will need your approval to retrieve data again. You stay signed in to this realm. The application manages its own session.</p>
+  <form method="post" action="{{ p.path }}">
+    <input type="hidden" name="csrf" value="{{ p.csrf }}">
+    <input type="hidden" name="confirmed" value="true">
+    <div class="actions"><a class="ui-button ui-button--secondary" href="{{ p.base }}/account/applications">Cancel</a><button type="submit">Revoke access</button></div>
+  </form>
+</section>
+{% else if p.oidc_grants.is_empty() %}
+<section class="panel empty">
+  <span class="empty-icon" aria-hidden="true">{% include "../applications/icon.html" %}</span>
+  <h2>No personal approvals</h2>
+  <p>Applications you approve will appear here.</p>
+</section>
+{% else %}
+<ul class="connected-applications">
+  {% for grant in p.oidc_grants %}
+  <li>
+    <div><h2>{{ grant.name }}</h2><p class="ui-help">{{ grant.labels }}</p></div>
+    <a class="ui-button ui-button--secondary" href="{{ p.base }}/account/applications/{{ grant.client }}/revoke">Revoke access<span class="ui-sr-only"> for {{ grant.name }}</span></a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

@@ -27,6 +27,10 @@ fn file(name: &str, limit: usize) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 impl Config {
+    pub(crate) fn realm_issuer(&self, realm: &str) -> String {
+        format!("{}/realms/{realm}", self.origin)
+    }
+
     pub fn new(origin: &str, proxies: &str, abuse_key: [u8; 32]) -> Result<Self, Error> {
         let parsed =
             crate::request_security::authority_url(origin, false).ok_or(Error::Configuration)?;
