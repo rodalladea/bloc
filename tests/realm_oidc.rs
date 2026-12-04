@@ -4748,3 +4748,7 @@ async fn oidc_csp_scope() {
 
 include!("realm_oidc/broker.rs");
 include!("realm_oidc/broker_ownership.rs");
+
+include!("realm_oidc/broker_account.rs");
+
+include!("realm_oidc/broker_sessions.rs");

@@ -29,7 +29,21 @@ async fn broker_c14() {
         assert_eq!(s, 503, "{mode}");
         assert!(html.contains("local sign-in"));
     }
+    b.up.state(serde_json::json!({}));
+    for mode in [
+        "token_redirect",
+        "token_oversize",
+        "jwks_redirect",
+        "jwks_oversize",
+    ] {
+        let auth = b.begin().await;
+        let callback = b.prepare(&auth, mode, "synthetic-first");
+        let (status, html, _) = b.browser.request("GET", &callback, &[]).await;
+        assert_eq!(status, 503, "{mode}");
+        assert!(html.contains("Start sign-in again"));
+    }
     assert!(b.up.observations("forbidden").is_empty());
+    b.browser.cookies.clear();
     b.up.state(serde_json::json!({}));
     for _ in 0..5 {
         b.begin().await;

@@ -252,12 +252,12 @@ BEGIN
  checked:=bloc.realm_lock();s:=bloc.realm_session(r,session,false);IF s.id IS NULL THEN RETURN 'authority';END IF;
  IF NOT coalesce(bloc.realm_form_valid(r,'account',browser,token,session,NULL),false) THEN RETURN 'csrf';END IF;
  SELECT * INTO p FROM bloc.realm_authentication_settings WHERE realm_id=r;
- IF s.credential_version IS NULL OR s.credential_version IS DISTINCT FROM expected THEN RETURN 'authority';END IF;IF p.version<>policy THEN RETURN 'policy';END IF;
+ IF expected IS NULL OR NOT EXISTS(SELECT FROM bloc.realm_user_credential c WHERE c.realm_id=r AND c.user_id=s.user_id AND c.credential_version=expected) THEN RETURN 'authority';END IF;IF p.version<>policy THEN RETURN 'policy';END IF;
  IF p.mfa_mode='disabled' OR NOT EXISTS(SELECT FROM bloc.realm_user_factor WHERE realm_id=r AND user_id=s.user_id AND revoked_at IS NULL) THEN RETURN bloc.realm_commit_pre_mfa_recovery(r,operation,session,browser,token,link,target,expected,policy,values_text,new_session,new_browser,new_token);END IF;
  f:=bloc.mfa_take_proof(r,session,browser,'password');IF f.id IS NULL THEN RETURN 'mfa_required';END IF;
  PERFORM bloc.realm_invalidate(r,s.user_id);
  UPDATE bloc.realm_user_credential SET password_hash=values_text[1],credential_version=credential_version+1,password_changed_at=checked WHERE realm_id=r AND user_id=s.user_id RETURNING credential_version INTO v;
- sid:=bloc.mfa_issue_session(r,s.user_id,v,s.factor_epoch,f.password_verified_at,f.verified_method,f.factor_id,new_session,new_browser,new_token,values_text[2]);
+ sid:=bloc.mfa_issue_session(r,s.user_id,v,s.factor_epoch,checked,f.verified_method,f.factor_id,new_session,new_browser,new_token,values_text[2]);
  UPDATE bloc.realm_user_session SET mfa_verified_at=f.proof_verified_at WHERE id=sid;
  INSERT INTO bloc.security_audit_event(installation_id,action,outcome,realm_id,realm_user_id,actor_realm_id,actor_user_id) VALUES(1,'realm_password_change','success',r,s.user_id,r,s.user_id);RETURN 'ok';
 END $$;

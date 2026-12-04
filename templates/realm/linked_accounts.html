@@ -1,0 +1,14 @@
+<section aria-label="Identity providers">
+{% if p.broker_links.is_empty() %}<p>Your realm has no available identity providers.</p>{% endif %}
+{% for entry in p.broker_links %}
+  <section class="form-group"><h2>{{ entry.name }}</h2>
+    {% if entry.linked %}<p>{% if entry.enabled %}Linked{% else %}Linked · Unavailable{% endif %}</p>
+      {% if entry.alternative %}
+        <form method="post" action="{{ p.path }}/{{ entry.provider }}/unlink"><input type="hidden" name="csrf" value="{{ p.csrf }}"><button class="ui-button ui-button--secondary" type="submit">Unlink account</button></form>
+      {% else %}<p>Add another working sign-in method before removing this linked account.</p>{% endif %}
+    {% else %}
+      <form method="post" action="{{ p.path }}/{{ entry.provider }}/link"><input type="hidden" name="csrf" value="{{ p.csrf }}"><button type="submit">Link account</button></form>
+    {% endif %}
+  </section>
+{% endfor %}
+</section>

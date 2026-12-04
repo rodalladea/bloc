@@ -59,6 +59,17 @@ def provider(directory):
             except OSError:
                 pass  # The timeout case deliberately closes the TLS connection.
 
+        def refused_transport(self, mode, endpoint):
+            if mode == endpoint + "_redirect":
+                self.send_response(307)
+                self.send_header("Location", origin + "/" + self.case.name + "/forbidden")
+                self.end_headers()
+                return True
+            if mode == endpoint + "_oversize":
+                self.reply({"padding": "a" * (140000 if endpoint == "jwks" else 33000)})
+                return True
+            return False
+
         def do_GET(self):
             config = self.settings()
             mode = config.get("mode", "")
@@ -86,6 +97,8 @@ def provider(directory):
                 observations = (self.case / "observations.jsonl").read_text().splitlines()
                 seen = sum(json.loads(row)["event"]=="jwks" for row in observations)
                 self.observe("jwks")
+                if self.refused_transport(mode, "jwks"):
+                    return
                 kid = "successor" if mode == "rollover" and seen > 0 else "initial"
                 self.reply({"keys":[dict(kty="RSA", alg="RS256",kid=kid, n=signers[kid][1],e="AQAB",use="sig")]})
             else:
@@ -104,6 +117,8 @@ def provider(directory):
             challenge = b64(hashlib.sha256(fields["code_verifier"][0].encode()).digest())
             self.observe("exchange", basic=self.headers.get("Authorization")==expected,
                          pkce=challenge==config["challenge"],callback=fields["redirect_uri"]==[config["callback"]])
+            if self.refused_transport(mode, "token"):
+                return
             if mode == "ambiguous":
                 self.close_connection = True
                 return
@@ -118,6 +133,10 @@ def provider(directory):
                           nonce=config["nonce"],email="EMPLOYEE@example.test",email_verified=True)
             bad = {"iss":("iss",issuer+"/other"), "sub":("sub",""),"aud":("aud","other"),
                    "azp":("azp","other"),"nbf":("nbf",now+900), "extra_aud":("aud",["bloc-client","untrusted"]),"exp":("exp",now-1),"iat":("iat",now+900),"nonce":("nonce","other")}
+            if mode == "missing_auth_time":
+                del claims["auth_time"]
+            elif mode == "stale_auth_time":
+                claims["auth_time"] -= 600
             if mode in bad:
                 k,v=bad[mode]
                 claims[k]=v

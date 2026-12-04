@@ -88,7 +88,13 @@ pub(super) async fn handle(
         p.intro = "Enter the recovery link code provided by your administrator.".into();
         let new_browser =
             form_token(app, &mut p, &h, "anonymous", None, None, &request_source).await?;
+        p.broker_providers = app
+            .storage
+            .broker_providers(None, r, None)
+            .await
+            .map_err(|_| broker_account::unavailable())?;
         let mut response = render(&p, StatusCode::OK, false);
+        broker_account::origins(app, &p, &mut response);
         if let Some(browser) = new_browser {
             cookie(&mut response, &cookie_name(r, Some("anonymous")), &browser);
         }
@@ -119,6 +125,11 @@ pub(super) async fn handle(
         let code = val(&form, "code");
         if sec::decode(code).is_none() {
             return Err(Failure::link());
+        }
+        if let Some(response) =
+            broker_recovery::exchange(app, r, &anonymous, &token, &sec::digest(code)).await?
+        {
+            return Ok(response);
         }
         let browser = random()?;
         let csrf = sec::random().map_err(|_| realm_storage::Error::Storage)?;
@@ -371,6 +382,24 @@ pub(super) async fn admin(
     p.feedback = "Confirm the person’s identity before continuing. Issuing a new link replaces the previous link; existing factors and sessions remain unchanged.".into();
     p.state = "mfa-admin-recovery";
     p.version = user.version;
+    let supervised = app
+        .storage
+        .realm_access_method(r, u, &session)
+        .await?
+        .as_deref()
+        == Some("broker");
+    if supervised {
+        p.title = "Authorize sign-in method replacement".into();
+        p.feedback = "Verify this person against an independent enrollment record for this account. Deliver the code through that verified channel.".into();
+        p.purpose = "replacement".into();
+        p.broker_providers = app.storage.broker_recovery_choices(r, u, &session).await?;
+        if p.broker_providers.is_empty() {
+            return Err(Failure::new(
+                StatusCode::CONFLICT,
+                "Enable a different identity provider before issuing replacement access.",
+            ));
+        }
+    }
     let mut browser = sec::cookie(&h, "__Host-bloc-csrf").map(|v| sec::digest(&v));
     let existing = match browser.as_ref() {
         Some(b) => app
@@ -419,7 +448,13 @@ pub(super) async fn admin(
     let form = post(app, request).await?;
     fields(
         &form,
-        &["csrf", "version", "identity_confirmed", "current_password"],
+        &[
+            "csrf",
+            "version",
+            "identity_confirmed",
+            "current_password",
+            "provider",
+        ],
     )?;
     let submitted = sec::decode(val(&form, "csrf")).ok_or_else(Failure::csrf)?;
     if !bool::from(token.as_slice().ct_eq(&submitted)) {
@@ -464,20 +499,31 @@ pub(super) async fn admin(
         return Ok(render(&p, StatusCode::UNPROCESSABLE_ENTITY, false));
     }
     let code = random()?;
-    let outcome = app
-        .storage
-        .mfa_assisted_issue(crate::storage::realm::mfa::recovery::AssistedIssue {
-            realm: r,
-            user: u,
-            session: &session,
-            browser: &browser.ok_or_else(Failure::csrf)?,
-            csrf: &submitted,
-            expected: version(&form),
-            admin_version: owner.version,
-            confirmed: val(&form, "identity_confirmed") == "true",
-            digest: &sec::digest(&code),
-        })
-        .await?;
+    let browser = browser.ok_or_else(Failure::csrf)?;
+    let digest = sec::digest(&code);
+    let issue = crate::storage::realm::mfa::recovery::AssistedIssue {
+        realm: r,
+        user: u,
+        session: &session,
+        browser: &browser,
+        csrf: &submitted,
+        expected: version(&form),
+        admin_version: owner.version,
+        confirmed: val(&form, "identity_confirmed") == "true",
+        digest: &digest,
+    };
+    let outcome = if supervised {
+        let provider = val(&form, "provider");
+        if !directory::uuid(provider) {
+            return Err(failure("invalid"));
+        }
+        app.storage.broker_recovery_issue(issue, provider).await?
+    } else {
+        if form.contains_key("provider") {
+            return Err(failure("invalid"));
+        }
+        app.storage.mfa_assisted_issue(issue).await?
+    };
     if !outcome.ends_with('Z') {
         return Err(failure(&outcome));
     }

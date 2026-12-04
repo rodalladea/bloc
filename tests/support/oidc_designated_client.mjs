@@ -9,7 +9,7 @@ const rp = await import(pathToFileURL(path.join(process.env.BLOC_REFERENCE_MODUL
 const jose = await import(pathToFileURL(path.join(process.env.BLOC_REFERENCE_MODULES, 'jose/dist/webapi/index.js')).href);
 const issuer = process.env.BLOC_REFERENCE_ISSUER;
 const redirect = 'https://rp.example.test:4444/callback';
-const ca = fs.readFileSync(process.env.BLOC_TEST_TLS_CERT);
+const ca = fs.readFileSync(process.env.BLOC_TEST_TLS_CA || process.env.BLOC_TEST_TLS_CERT);
 const configurations = new Map();
 const interactions = new Map();
 const previous = new Map();
@@ -72,7 +72,7 @@ async function action(input) {
     const signatureVerified = verified.protectedHeader.alg === 'RS256' && verified.payload.sub === claims.sub;
     if (!previous.has(flow.client)) previous.set(flow.client,tokens.id_token);
     if (!previousAccess.has(flow.client)) previousAccess.set(flow.client,tokens.access_token);
-    return {sub:claims.sub,kid:jose.decodeProtectedHeader(tokens.id_token).kid,signature_verified:signatureVerified};
+    return {iss:claims.iss,sub:claims.sub,kid:jose.decodeProtectedHeader(tokens.id_token).kid,signature_verified:signatureVerified};
   }
   if (input.operation === 'jwks') {
     const response = await loopbackFetch(issuer + '/oidc/jwks');
@@ -97,5 +97,9 @@ async function action(input) {
 }
 for await (const line of readline.createInterface({input:process.stdin,crlfDelay:Infinity})) {
   try { process.stdout.write(JSON.stringify({ok:true,result:await action(JSON.parse(line))}) + '\n'); }
-  catch (error) { process.stdout.write(JSON.stringify({ok:false,error:error.code || error.name || 'error', detail:error.error || error.cause?.error || '', message:String(error.message).slice(0,200)}) + '\n'); }
+  catch (error) {
+    const safeMessages = new Set(['something went wrong', 'unexpected HTTP response status code', 'unexpected response content-type', 'parsing error occured', 'invalid response encountered', 'unexpected JSON attribute value encountered', 'unexpected JWT claim value encountered']);
+    const message = safeMessages.has(error.message) ? error.message : '';
+    process.stdout.write(JSON.stringify({ok:false,error:error.code || error.name || 'error', detail:error.error || error.cause?.error || '', message}) + '\n');
+  }
 }

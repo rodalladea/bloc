@@ -2,7 +2,9 @@
 
 mod administrator;
 pub(crate) mod broker;
+pub(crate) mod broker_account;
 pub(crate) mod broker_ownership;
+mod broker_recovery;
 pub(crate) mod directory;
 mod mfa_keys;
 pub(crate) mod oidc_applications;

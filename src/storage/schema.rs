@@ -273,6 +273,24 @@ impl Storage {
                     )),
                     false,
                 ),
+                Migration::new(
+                    32,
+                    "broker_account".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0032_broker_account.sql"
+                    )),
+                    false,
+                ),
+                Migration::new(
+                    33,
+                    "broker_recovery".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0033_broker_recovery.sql"
+                    )),
+                    false,
+                ),
             ]
             .into(),
             ..Migrator::DEFAULT

@@ -17,6 +17,43 @@ pub(crate) struct NewAuthority {
 }
 
 impl Storage {
+    pub(crate) async fn broker_expired_application(
+        &self,
+        r: &str,
+        p: &str,
+        state: &[u8; 32],
+        b: &[u8; 32],
+    ) -> Result<Option<(String, String, String)>, Error> {
+        self.compatible().await?;
+        sqlx::query_as(
+            "SELECT * FROM bloc.broker_expired_application($1::text::uuid,$2::text::uuid,$3,$4)",
+        )
+        .bind(r)
+        .bind(p)
+        .bind(state.as_slice())
+        .bind(b.as_slice())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|_| Error::Unavailable)
+    }
+    pub(crate) async fn broker_form_callback(
+        &self,
+        r: &str,
+        attempt: Option<&str>,
+        bearer: Option<&[u8; 32]>,
+        b: &[u8; 32],
+    ) -> Result<Option<String>, Error> {
+        self.compatible().await?;
+        sqlx::query_scalar("SELECT bloc.broker_form_callback($1::text::uuid,$2::text::uuid,$3,$4)")
+            .bind(r)
+            .bind(attempt)
+            .bind(bearer.map(|s| s.as_slice()))
+            .bind(b.as_slice())
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|_| Error::Unavailable)
+    }
+
     pub(crate) async fn broker_owner_target(
         &self,
         realm: &str,

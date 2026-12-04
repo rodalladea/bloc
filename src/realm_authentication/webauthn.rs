@@ -369,6 +369,7 @@ async fn complete(
             .await?;
         match outcome.as_str() {
             "key_conflict" => continue,
+            "recovered" => return Ok(super::broker_recovery::completed(r)),
             "handoff" => {
                 let mut response = nav(
                     &format!("/realms/{r}/account/security/recovery-codes"),

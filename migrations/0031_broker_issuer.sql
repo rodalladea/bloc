@@ -85,3 +85,33 @@ BEGIN
   floor(extract(epoch FROM bloc.realm_completed_authentication(s)))::bigint,
   floor(extract(epoch FROM checked))::bigint,floor(extract(epoch FROM end_at))::bigint;
 END $$;
+
+-- Recheck the exact registered application before exposing an error return.
+CREATE FUNCTION bloc.broker_expired_application(r uuid,p uuid,requested_state bytea,browser bytea)
+RETURNS TABLE(label text,callback text,original_state text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bloc,pg_temp AS $$
+DECLARE checked timestamptz;
+BEGIN
+    checked:=bloc.realm_lock();
+    RETURN QUERY SELECT c.display_name,i.redirect_uri,i.state FROM bloc.realm_broker_attempt a
+    JOIN bloc.oidc_interaction i ON (i.realm_id,i.id)=(a.realm_id,a.interaction_id)
+    JOIN bloc.oidc_client c ON (c.realm_id,c.client_id,c.policy_version)=(i.realm_id,i.client_id,i.policy_version)
+    JOIN bloc.realm t ON t.id=a.realm_id AND t.status='active'
+    WHERE a.realm_id=r AND a.provider_id=p AND a.state_digest=requested_state AND a.browser_digest=browser AND i.status='pending'
+      AND i.expires_at<=checked AND c.enabled AND i.redirect_uri=ANY(c.redirect_uris);
+END $$;
+CREATE FUNCTION bloc.broker_form_callback(r uuid,attempt uuid,bearer bytea,browser bytea) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bloc,pg_temp AS $$
+DECLARE interaction uuid; a bloc.realm_broker_attempt; f record;
+BEGIN
+    IF attempt IS NOT NULL AND bearer IS NULL THEN
+        a:=bloc.broker_live(r,attempt,browser); interaction:=a.interaction_id;
+    ELSIF attempt IS NULL AND bearer IS NOT NULL THEN
+        SELECT * INTO f FROM bloc.mfa_flow_snapshot(r,bearer,browser,NULL);
+        IF f.status<>'ok' THEN RETURN NULL; END IF;
+        SELECT q.interaction_id INTO interaction FROM bloc.realm_primary_proof q WHERE q.id=(f.authority).primary_proof_id AND q.kind='broker';
+    ELSE RETURN NULL; END IF;
+    RETURN (SELECT bloc.oidc_browser_callback(r,i.browser_digest) FROM bloc.oidc_interaction i WHERE i.realm_id=r AND i.id=interaction);
+END $$;
+REVOKE ALL ON FUNCTION bloc.broker_expired_application(uuid,uuid,bytea,bytea),bloc.broker_form_callback(uuid,uuid,bytea,bytea) FROM PUBLIC,bloc_runtime,bloc_operator,bloc_maintenance;
+GRANT EXECUTE ON FUNCTION bloc.broker_expired_application(uuid,uuid,bytea,bytea),bloc.broker_form_callback(uuid,uuid,bytea,bytea) TO bloc_runtime;

@@ -174,6 +174,24 @@ colliding with their fixed test ports. For focused directory iteration, add
 Use `--cached-images` only when the pinned fixture images are already present and
 registry access is unavailable; the evidence still records their image IDs/digests.
 
+The broker Keycloak proof also needs the pinned reference client and the TLS
+certificate material used by the local proxy. Install its test-only Node
+dependencies with `npm ci --prefix tests/support/broker-reference`, then pass
+that directory's `node_modules` as `--reference-modules` together with
+`--tls-cert`, `--tls-key`, and its issuing `--tls-ca`. For example:
+
+```sh
+python3 tests/run_storage.py \
+  --target realm_oidc --proof broker_c34 --major 17 \
+  --output /tmp/bloc-broker-c34 \
+  --browser-python <playwright-python> --tls-spki <synthetic-SPKI-pin> \
+  --reference-modules tests/support/broker-reference/node_modules \
+  --tls-cert <proxy-leaf.crt> --tls-key <proxy-leaf.key> --tls-ca <proxy-ca.crt>
+```
+
+The client pins `openid-client` 6.9.1 and `jose` 6.2.18; it verifies a
+synthetic Keycloak realm through the local HTTPS proxy.
+
 To check both executable/schema upgrade directions, build the current binary and
 run `python3 tests/directory_binary_compatibility.py --legacy-binary <retained-pre-directory-binary> --current-binary target/debug/bloc --output <new-external-directory>`.
 This snapshots both executables and uses disposable PostgreSQL 17/18 fixtures.

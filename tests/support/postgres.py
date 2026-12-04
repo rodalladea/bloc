@@ -12,7 +12,7 @@ def command(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def certificate(directory, name, ip=None):
+def certificate(directory, name, ip=None, *, dns=None):
     key = directory / f"{name}.key"
     cert = directory / f"{name}.crt"
     args = ["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes",
@@ -27,7 +27,8 @@ def certificate(directory, name, ip=None):
                        check=True, capture_output=True)
     else:
         extensions = directory / f"{name}.ext"
-        extensions.write_text(f"subjectAltName=IP:{ip}\nbasicConstraints=critical,CA:FALSE\n"
+        names = f"IP:{ip}" + (f",DNS:{dns}" if dns else "")
+        extensions.write_text(f"subjectAltName={names}\nbasicConstraints=critical,CA:FALSE\n"
                               "keyUsage=critical,digitalSignature,keyEncipherment\n"
                               "extendedKeyUsage=serverAuth\n")
         subprocess.run(["openssl", "x509", "-req", "-in", str(directory / f"{name}.csr"),

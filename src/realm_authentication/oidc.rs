@@ -36,9 +36,16 @@ pub(super) fn attach_callback_origin(response: &mut Response, callback: &str) {
     }
     let origin = url.origin().ascii_serialization();
     if origin.starts_with("https://") {
-        response
-            .extensions_mut()
-            .insert(crate::OidcFormOrigin(origin));
+        if let Some(allowed) = response.extensions_mut().get_mut::<crate::OidcFormOrigin>() {
+            if !allowed.0.split_whitespace().any(|item| item == origin) {
+                allowed.0.push(' ');
+                allowed.0.push_str(&origin);
+            }
+        } else {
+            response
+                .extensions_mut()
+                .insert(crate::OidcFormOrigin(origin));
+        }
     }
 }
 

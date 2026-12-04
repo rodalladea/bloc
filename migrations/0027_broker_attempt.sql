@@ -104,7 +104,7 @@ BEGIN
     a:=bloc.broker_live(r,(SELECT id FROM bloc.realm_broker_attempt WHERE realm_id=r AND provider_id=p AND state_digest=requested_state),browser);
     IF a.id IS NULL OR a.stage<>'awaiting_provider' OR a.require_iss IS NULL THEN RETURN; END IF;
     UPDATE bloc.realm_broker_attempt SET stage='exchanging',verifier_envelope=NULL WHERE id=a.id;
-    RETURN QUERY SELECT a.id::text,a.provider_version,a.nonce_digest,a.verifier_envelope,a.require_iss,a.require_fresh,extract(epoch FROM a.created_at)::bigint;
+    RETURN QUERY SELECT a.id::text,a.provider_version,a.nonce_digest,a.verifier_envelope,a.require_iss,a.require_fresh,floor(extract(epoch FROM a.created_at))::bigint;
 END $$;
 
 CREATE FUNCTION bloc.broker_verified(r uuid,attempt uuid,browser bytea,sub text,email text,upstream_time bigint) RETURNS boolean

@@ -76,6 +76,21 @@ pub(super) async fn decision(
         page.purpose = "confirm".into();
         page.confirm = format!("Link {label} to {target}?");
     }
+    if purpose == "account" {
+        let current = session.as_ref().ok_or_else(expired)?;
+        let (action, owner) = app
+            .storage
+            .broker_account_target(r, id, &browser, current)
+            .await
+            .map_err(|_| unavailable())?
+            .ok_or_else(expired)?;
+        page.confirm = if action == "reauth" {
+            format!("Verify {owner} with {label}?")
+        } else {
+            format!("Link {label} to {owner}?")
+        };
+        page.purpose = action;
+    }
     let form_origins = page
         .broker_providers
         .iter()
@@ -84,12 +99,20 @@ pub(super) async fn decision(
         .into_iter()
         .collect::<Vec<_>>()
         .join(" ");
+    let callback = app
+        .storage
+        .broker_form_callback(r, Some(id), None, &browser)
+        .await
+        .map_err(|_| unavailable())?;
     let decision_page = |page: &Page, status| {
         let mut response = render(page, status, hx);
         if !form_origins.is_empty() {
             response
                 .extensions_mut()
                 .insert(crate::OidcFormOrigin(form_origins.clone()));
+        }
+        if let Some(url) = callback.as_deref() {
+            oidc::attach_callback_origin(&mut response, url);
         }
         response
     };
@@ -111,10 +134,23 @@ pub(super) async fn decision(
         {
             return Err(expired());
         }
-        return Ok(nav(&format!("/realms/{r}/login"), false));
+        return Ok(nav(
+            &format!(
+                "/realms/{r}/{}",
+                if purpose == "account" {
+                    "account/linked-accounts"
+                } else {
+                    "login"
+                }
+            ),
+            false,
+        ));
     }
-    if purpose != "anonymous" {
-        return Err(expired());
+    if page.purpose == "replacement" {
+        if op != "replace" {
+            return Err(expired());
+        }
+        return super::broker_recovery::confirm(app, r, id, &browser, &token).await;
     }
     if op == "prove" {
         page.purpose = "password".into();
@@ -135,6 +171,33 @@ pub(super) async fn decision(
         csrf: &token,
         session: session.as_ref(),
     };
+    if purpose == "account" {
+        if op != page.purpose {
+            return Err(expired());
+        }
+        let result = app
+            .storage
+            .broker_account_finish(&decision, &fresh.bearer, &fresh.token)
+            .await
+            .map_err(|_| unavailable())?;
+        return match result.as_str() {
+            "linked" => Ok(nav(&format!("/realms/{r}/account/linked-accounts"), false)),
+            "mfa" | "reauthenticated" => {
+                let path = if result == "mfa" {
+                    "mfa"
+                } else {
+                    "account/security/continue"
+                };
+                let mut response = nav(&format!("/realms/{r}/{path}"), false);
+                mfa::flow_cookie(&mut response, r, &bearer);
+                Ok(response)
+            }
+            _ => Err(Failure::new(
+                StatusCode::CONFLICT,
+                "This provider identity could not complete the account change. Open Linked accounts to start again.",
+            )),
+        };
+    }
     let result = match op {
         "password" => {
             let email = credentials::normalize_email(val(&form, "email")).unwrap_or_default();

@@ -1,0 +1,13 @@
+<form method="post" action="{{ p.path }}" hx-boost="false">
+  <input type="hidden" name="csrf" value="{{ p.csrf }}">
+  <input type="hidden" name="intent" value="{{ p.broker_interaction }}">
+  <input type="hidden" name="confirmed" value="true">
+  {% if p.purpose=="link" %}
+    <p>Sign in at the provider. You will confirm the link when you return.</p>
+    <button type="submit">Continue to provider</button>
+  {% else %}
+    <p>Access created through this link will end. You can sign in with the method you just verified.</p>
+    <button type="submit">Confirm unlink</button>
+  {% endif %}
+  <button class="ui-button ui-button--secondary" type="submit" name="choice" value="cancel">Cancel</button>
+</form>

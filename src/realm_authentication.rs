@@ -26,7 +26,9 @@ mod access;
 mod account;
 mod admin;
 mod broker;
+mod broker_account;
 mod broker_ownership;
+mod broker_recovery;
 mod mfa;
 mod oidc;
 mod recovery;
@@ -150,6 +152,9 @@ async fn handle(
     {
         return oidc::interaction(app, request, r, interaction).await;
     }
+    if route == "account/linked-accounts" || route.starts_with("account/linked-accounts/") {
+        return broker_account::handle(app, request, r, &route, hx).await;
+    }
     let application_revoke = route
         .strip_prefix("account/applications/")
         .and_then(|s| s.strip_suffix("/revoke"))
@@ -163,6 +168,19 @@ async fn handle(
         || route.starts_with("account/security/")
         || route.starts_with("recover-mfa")
     {
+        let factor_callback = if request.method() == Method::GET
+            && let Some(bearer) = mfa::bearer(request.headers(), r)
+            && let Some(browser) =
+                sec::cookie(request.headers(), &cookie_name(r, Some("anonymous")))
+        {
+            app.storage
+                .broker_form_callback(r, None, Some(&bearer), &sec::digest(&browser))
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         let scoped_browser =
             if request.method() == Method::GET && (route == "mfa" || route.starts_with("mfa/")) {
                 sec::cookie(request.headers(), &cookie_name(r, Some("oidc")))
@@ -172,6 +190,10 @@ async fn handle(
             };
         let mut response = mfa::handle(app, request, r, &route, hx).await?;
         if response.status().is_success()
+            && let Some(callback) = factor_callback
+        {
+            oidc::attach_callback_origin(&mut response, &callback);
+        } else if response.status().is_success()
             && let Some(browser) = scoped_browser
             && let Ok(Some(callback)) = app.storage.oidc_browser_callback(r, &browser).await
         {

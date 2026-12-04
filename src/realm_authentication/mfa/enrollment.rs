@@ -280,6 +280,7 @@ pub(super) async fn confirm(
             .await?;
         match outcome.as_str() {
             "key_conflict" => continue,
+            "recovered" => return Ok(crate::realm_authentication::broker_recovery::completed(r)),
             "handoff" => {
                 let mut response = nav(&format!("/realms/{r}/account/security/recovery-codes"), hx);
                 super::clear_session(&mut response, r);

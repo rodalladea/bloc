@@ -10,7 +10,7 @@ import sys
 import tarfile
 import tempfile
 
-from support import broker_upstream
+from support import broker_keycloak, broker_upstream
 from support import postgres as fixtures
 from support import mfa_legacy
 
@@ -28,8 +28,8 @@ DIRECTORY_BROWSER_TESTS = tuple("directory_screen_"+s for s in ("t1","t2","t3","
 OIDC_TESTS = tuple(f"oidc_c{i:02}" for i in range(1, 12)) + ("oidc_c12", "oidc_c13", "oidc_c14", "oidc_csp_scope", "oidc_c15", "oidc_c16", "oidc_c17", "oidc_c18", "oidc_c19", "oidc_c20", "oidc_c21", "oidc_c22", "oidc_c23", "oidc_c24", "oidc_c25_approval_forms", "oidc_c25", "oidc_c26", "oidc_c27", "oidc_c28", "oidc_c29", "oidc_c30", "oidc_c31", "oidc_c32", "oidc_c33", "oidc_operator_keyproof", "oidc_operator_compromise", "oidc_c34", "oidc_overlap_partial", "oidc_c36_fence_partial", "oidc_c36", "oidc_c37_audit_partial", "oidc_c37", "oidc_c39", "oidc_c40", "oidc_c41", "oidc_c42", "oidc_limit_instances", "oidc_authorize_shared_admission", "oidc_login_continuation", "oidc_login_expiry", "oidc_prompt_login_fresh")
 BROKER_RETURN_TESTS = tuple(f"broker_c{i:02}" for i in range(1, 20))
 OIDC_TESTS += BROKER_RETURN_TESTS
-OIDC_TESTS += ("broker_c20", "broker_c23", "broker_c24", "broker_c25", "broker_c26", "broker_c28", "broker_c30", "broker_c22", "broker_c27", "broker_c37")
-OIDC_BROWSER_TESTS = ("browser_oidc_applications", "browser_oidc_reference", "oidc_c35",)
+OIDC_TESTS += tuple(f"broker_c{i:02}" for i in (*range(20,34),35,36,37,38,39,40,41,42))
+OIDC_BROWSER_TESTS = ("browser_oidc_applications", "browser_oidc_reference", "oidc_c35", "broker_c34")
 OIDC_EXTERNAL_TESTS = ("oidc_oidf_provider_plan", "oidc_c43_processes", "oidc_c43")
 
 ADMIN_TESTS = (
@@ -114,6 +114,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--browser-python", help="Playwright Python; requires a pinned local HTTPS proxy on4443")
     parser.add_argument("--tls-spki", help="Explicit synthetic local HTTPS SPKI pin; never disable verification globally")
+    parser.add_argument("--reference-modules", type=Path, help="Node node_modules with the pinned broker reference client")
+    parser.add_argument("--tls-cert", type=Path, help="Leaf certificate used by the pinned browser proxy and reference application")
+    parser.add_argument("--tls-key", type=Path, help="Private key paired with --tls-cert")
+    parser.add_argument("--tls-ca", type=Path, help="CA that issued --tls-cert, trusted by the Node reference client")
     parser.add_argument("--mfa-operations", action="store_true", help="Batch the named realm MFA operations proofs")
     parser.add_argument("--mfa-webauthn",action="store_true",help="Batch exact realm MFA WebAuthn browser proofs")
     parser.add_argument("--mfa-account", action="store_true", help="Batch exact realm MFA own-account proofs")
@@ -144,6 +148,26 @@ def main():
         parser.error("--proof requires --target")
     if args.proof in REALM_AUTH_BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + OIDC_BROWSER_TESTS and not args.browser_python:
         parser.error("this proof requires --browser-python and --tls-spki")
+    needs_broker_browser = args.proof == "broker_c34" or (
+        args.target == "realm_oidc" and args.browser_python and not args.broker_returns
+    )
+    if needs_broker_browser:
+        reference_modules = args.reference_modules or (
+            Path(os.environ["BLOC_REFERENCE_MODULES"])
+            if os.environ.get("BLOC_REFERENCE_MODULES")
+            else None
+        )
+        if reference_modules is None:
+            parser.error("broker_c34 requires --reference-modules or BLOC_REFERENCE_MODULES")
+        for package, expected in (("openid-client", "6.9.1"), ("jose", "6.2.18")):
+            manifest = reference_modules / package / "package.json"
+            if not manifest.is_file() or json.loads(manifest.read_text()).get("version") != expected:
+                parser.error(f"broker_c34 requires {package} {expected} in --reference-modules")
+        for option, variable, flag in ((args.tls_cert, "BLOC_TEST_TLS_CERT", "--tls-cert"),
+                                       (args.tls_key, "BLOC_TEST_TLS_KEY", "--tls-key"),
+                                       (args.tls_ca, "BLOC_TEST_TLS_CA", "--tls-ca")):
+            if option is None and not os.environ.get(variable):
+                parser.error(f"broker_c34 requires {flag} or {variable}")
     args.output.mkdir(parents=True, exist_ok=False)
     legacy = None
     if args.target in (None, "realm_authentication") and args.proof in (None, "realm_auth_upgrade_roles") and not args.mfa_operations and not args.mfa_webauthn and not args.mfa_account and not args.mfa_policy and not args.mfa_recovery and not args.mfa_security:
@@ -181,6 +205,15 @@ def main():
                     "BLOC_SETUP_OTHER_CA": str(directory / "other-ca.crt"),
                     "BLOC_SETUP_WRONG_NAME_PORT": ports[1], "BLOC_SETUP_PLAIN_PORT": ports[2],
                 }
+                if args.reference_modules:
+                    environment["BLOC_REFERENCE_MODULES"] = str(args.reference_modules.resolve())
+                for option, variable in ((args.tls_cert, "BLOC_TEST_TLS_CERT"),
+                                         (args.tls_key, "BLOC_TEST_TLS_KEY"),
+                                         (args.tls_ca, "BLOC_TEST_TLS_CA")):
+                    if option:
+                        environment[variable] = str(option.resolve())
+                if args.proof == "broker_c34" or (args.target in (None, "realm_oidc") and args.browser_python and not args.proof and not args.broker_returns):
+                    environment.update(services.enter_context(broker_keycloak.browser_environment(directory)))
                 if broker_origin:
                     environment["BLOC_BROKER_FIXTURE_ORIGIN"] = broker_origin
                 if legacy:

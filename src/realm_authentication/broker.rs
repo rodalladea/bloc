@@ -45,10 +45,18 @@ pub(super) async fn handle(
             start(app, request, r, p).await
         }
         [p, "callback"] if directory::uuid(p) && request.method() == Method::GET => {
-            match returned(app, request, r, p).await {
+            let correlation = random()?;
+            let return_key =
+                sec::form_fields_bounded(request.uri().query().unwrap_or("").as_bytes(), 16_384)
+                    .ok()
+                    .and_then(|q| {
+                        q.get("state")
+                            .and_then(|s| sec::decode(s).map(|_| sec::digest(s)))
+                    })
+                    .zip(bound(request.headers(), r, "anonymous"));
+            match returned(app, request, r, p, &correlation).await {
                 Ok(v) => Ok(v),
                 Err(f) => {
-                    let correlation = random()?;
                     tracing::warn!(correlation_id=%correlation,realm=%r,provider=%p,status=f.status.as_u16(),"broker return refused");
                     let mut page = Page::new(r, &format!("/realms/{r}/login"));
                     page.hidden = true;
@@ -58,6 +66,22 @@ pub(super) async fn handle(
                     page.intro = f.message.into();
                     page.feedback = format!("Reference {correlation}");
                     page.link = page.path.clone();
+                    if let Some((state, browser)) = return_key
+                        && let Ok(Some((label, callback, original))) = app
+                            .storage
+                            .broker_expired_application(r, p, &state, &browser)
+                            .await
+                        && let Ok(mut url) = url::Url::parse(&callback)
+                    {
+                        url.query_pairs_mut()
+                            .append_pair("error", "login_required")
+                            .append_pair("state", &original)
+                            .append_pair("iss", &app.config.realm_issuer(r));
+                        page.link = url.to_string();
+                        page.purpose = label;
+                        page.state = "broker-app-restart";
+                        page.intro="The application sign-in expired. Return to the application to start a new sign-in.".into();
+                    }
                     Ok(render(&page, f.status, false))
                 }
             }
@@ -224,6 +248,7 @@ async fn returned(
     request: Request,
     r: &str,
     p: &str,
+    correlation: &str,
 ) -> Result<Response, Failure> {
     let q = sec::form_fields_bounded(request.uri().query().unwrap_or("").as_bytes(), 16_384)
         .map_err(|_| invalid())?;
@@ -267,18 +292,29 @@ async fn returned(
         .broker_bindings
         .open(context(r, &p.id, state).as_bytes(), &c.envelope)
         .map_err(|_| unavailable())?;
-    let identity = binding
+    let identity = match binding
         .exchange(&callback(app, r, &p.id), code, &verifier, &c.nonce)
         .await
-        .map_err(|error| match error {
-            crate::broker::ExchangeError::Refused => invalid(),
-            crate::broker::ExchangeError::Unavailable => unavailable(),
-        })?;
-    if c.require_fresh
-        && identity
-            .auth_time
-            .is_none_or(|t| t < c.started.saturating_sub(1))
     {
+        Ok(identity) => identity,
+        Err(error) => {
+            let (failure, status) = match error {
+                crate::broker::ExchangeError::Refused => ("upstream_exchange_refused", invalid()),
+                crate::broker::ExchangeError::Unavailable => {
+                    ("upstream_exchange_unavailable", unavailable())
+                }
+            };
+            tracing::warn!(correlation_id=%correlation,realm=%r,provider_id=%p.id,failure,"broker exchange failed");
+            return Err(status);
+        }
+    };
+    if c.require_fresh && !identity.auth_time.is_some_and(|t| t >= c.started) {
+        let failure = if identity.auth_time.is_some() {
+            "upstream_auth_time_predates_attempt"
+        } else {
+            "upstream_auth_time_missing"
+        };
+        tracing::warn!(correlation_id=%correlation,realm=%r,provider_id=%p.id,failure,"broker return refused");
         return Err(invalid());
     }
     if !app
@@ -287,6 +323,7 @@ async fn returned(
         .await
         .map_err(|_| unavailable())?
     {
+        tracing::warn!(correlation_id=%correlation,realm=%r,provider_id=%p.id,failure="verified_identity_rejected","broker return refused");
         return Err(invalid());
     }
     Ok(nav(
