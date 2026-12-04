@@ -1,0 +1,26 @@
+<form method="post" action="{{ p.path }}" hx-boost="false">
+  <input type="hidden" name="csrf" value="{{ p.csrf }}">
+  {% if p.purpose == "prove" %}
+    <p>To link this identity, prove that you own an existing realm account. Contact your administrator if you need help.</p>
+    <button type="submit" name="action" value="prove">Sign in to an existing account</button>
+  {% else if p.purpose == "password" %}
+    <div class="ui-field"><label for="owner-email">Email address</label><input type="email" name="email" id="owner-email" autocomplete="username" placeholder="name@example.com" required></div>
+    <div class="ui-field"><label for="owner-password">Current password</label><input type="password" name="password" id="owner-password" autocomplete="current-password" placeholder="Enter your current password" required></div>
+    <button type="submit" name="action" value="password">Verify account</button>
+  {% else if p.purpose == "confirm" %}
+    <p>{{ p.confirm }}</p>
+    <button type="submit" name="action" value="confirm">Confirm link</button>
+  {% else %}
+    <button type="submit" name="action" value="continue">Continue</button>
+  {% endif %}
+  <button class="ui-button ui-button--secondary" type="submit" name="action" value="cancel" formnovalidate>Cancel</button>
+</form>
+{% if p.purpose == "password" %}
+{% for provider in p.broker_providers %}
+<form method="post" action="{{ p.base }}/broker/{{ provider.id }}/start" hx-boost="false">
+  <input type="hidden" name="csrf" value="{{ p.csrf }}">
+  <input type="hidden" name="owner_attempt" value="{{ p.broker_interaction }}">
+  <button type="submit">Verify with {{ provider.name }}</button>
+</form>
+{% endfor %}
+{% endif %}

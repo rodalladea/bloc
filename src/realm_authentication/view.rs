@@ -37,6 +37,8 @@ pub(super) struct Lifetime {
     pub(super) error: String,
 }
 pub(super) struct Page {
+    pub(super) broker_providers: Vec<crate::storage::broker::Provider>,
+    pub(super) broker_interaction: String,
     pub(super) oidc_grants: Vec<crate::storage::oidc_applications::PersonalGrant>,
     pub(super) shell_csrf: String,
     pub(super) mfa_factors: Vec<crate::storage::realm::mfa::account::Factor>,
@@ -90,6 +92,8 @@ impl Page {
 
     pub(super) fn new(r: &str, path: &str) -> Self {
         Self {
+            broker_providers: vec![],
+            broker_interaction: String::new(),
             oidc_grants: vec![],
             shell_csrf: String::new(),
             mfa_factors: vec![],

@@ -10,10 +10,10 @@ async fn realm_mfa_cleanup_categories() {
           '{REALM}','cleanup'||n||'@example.test',clock_timestamp(),clock_timestamp()
         FROM generate_series(1,1002) n;
         INSERT INTO bloc.realm_user_session(id,realm_id,user_id,session_digest,credential_version,
-          created_at,last_activity_at,expires_at,device_label)
+          created_at,last_activity_at,expires_at,device_label,password_verified_at)
         VALUES('99999999-9999-4999-8999-999999999999','{REALM}','{USER}',
           sha256('expired-session-fixture'::bytea),1,clock_timestamp()-interval '20 minutes',
-          clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '1 minute','Expired fixture');
+          clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '1 minute','Expired fixture',clock_timestamp()-interval '20 minutes');
         INSERT INTO bloc.realm_user_credential(realm_id,user_id,password_hash,credential_version,password_changed_at)
         SELECT '{REALM}','88888888-8888-4888-8888-000000001002',password_hash,1,clock_timestamp()
         FROM bloc.realm_user_credential WHERE realm_id='{REALM}' AND user_id='{USER}';

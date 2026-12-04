@@ -208,7 +208,10 @@ pub(super) async fn handle(
         .await?;
         if !app
             .worker
-            .verify(val(&form, "current_password").into(), p.account.phc.clone())
+            .verify(
+                val(&form, "current_password").into(),
+                p.account.phc.clone().ok_or_else(no_password)?,
+            )
             .await?
         {
             p.error = true;
@@ -224,7 +227,7 @@ pub(super) async fn handle(
                 session: &session,
                 browser: &browser,
                 csrf: &csrf,
-                credential: p.account.credential,
+                credential: p.account.credential.ok_or_else(no_password)?,
                 operation: &p.mfa_operation,
                 bearer: &sec::digest(&bearer),
                 new_csrf: &new_csrf,

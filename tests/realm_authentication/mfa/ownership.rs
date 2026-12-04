@@ -94,7 +94,7 @@ async fn realm_mfa_owner_relations() {
             .unwrap();
     sqlx::query("INSERT INTO bloc.mfa_encrypted_payload(id,realm_id,user_id,purpose,encryption_key_id,encrypted_payload) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,1,$4::text::uuid,$5)").bind(&payload).bind(REALM).bind(other).bind(MFA_KEY_A).bind(mfa_owned_cipher(&installation,other,&payload)).execute(&f.admin).await.unwrap();
     let generation:String=sqlx::query_scalar("INSERT INTO bloc.realm_mfa_recovery_generation(realm_id,user_id) VALUES($1::text::uuid,$2::text::uuid) RETURNING id::text").bind(REALM).bind(other).fetch_one(&f.admin).await.unwrap();
-    let session:String=sqlx::query_scalar("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label) VALUES($1::text::uuid,$2::text::uuid,sha256(uuid_send(gen_random_uuid())),1,clock_timestamp(),clock_timestamp(),clock_timestamp()+interval '5 minutes','Synthetic other') RETURNING id::text").bind(REALM).bind(other).fetch_one(&f.admin).await.unwrap();
+    let session:String=sqlx::query_scalar("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label,password_verified_at) VALUES($1::text::uuid,$2::text::uuid,sha256(uuid_send(gen_random_uuid())),1,clock_timestamp(),clock_timestamp(),clock_timestamp()+interval '5 minutes','Synthetic other',clock_timestamp()) RETURNING id::text").bind(REALM).bind(other).fetch_one(&f.admin).await.unwrap();
     for (column, id) in [
         ("payload_id", payload),
         ("recovery_generation_id", generation),

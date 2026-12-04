@@ -25,6 +25,8 @@ use request::{
 mod access;
 mod account;
 mod admin;
+mod broker;
+mod broker_ownership;
 mod mfa;
 mod oidc;
 mod recovery;
@@ -125,6 +127,9 @@ async fn handle(
     }
     let r = parts[1];
     let route = parts[2..].join("/");
+    if parts[2] == "broker" {
+        return broker::handle(app, request, r, &parts[3..], hx).await;
+    }
     if matches!(
         route.as_str(),
         ".well-known/openid-configuration" | "oidc/jwks"
@@ -260,7 +265,32 @@ async fn handle(
             return Ok(nav(&format!("{}/login?expired=1", p.base), hx));
         }
     }
+    if route == "account/password" && p.account.credential.is_none() {
+        return Err(no_password());
+    }
     if route == "account" {
+        if let Some(s) = session.as_ref() {
+            let original =
+                sec::cookie(&h, &cookie_name(r, Some("anonymous"))).map(|b| sec::digest(&b));
+            if let Some((kind, target)) = app
+                .storage
+                .broker_session_continuation(r, s, original.as_ref())
+                .await
+                .map_err(|_| {
+                    Failure::new(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "Sign-in is temporarily unavailable.",
+                    )
+                })?
+            {
+                let path = match (kind.as_str(), target) {
+                    ("owner", Some(id)) => format!("{}/broker/continue/{id}", p.base),
+                    ("interaction", Some(id)) => format!("{}/oidc/interaction/{id}", p.base),
+                    _ => format!("{}/account/profile", p.base),
+                };
+                return Ok(nav(&path, hx));
+            }
+        }
         if let (Some(session), Some(browser)) = (
             session.as_ref(),
             sec::cookie(&h, &cookie_name(r, Some("oidc"))).map(|b| sec::digest(&b)),
@@ -379,3 +409,10 @@ async fn handle(
 }
 #[cfg(test)]
 mod tests;
+
+fn no_password() -> Failure {
+    Failure::new(
+        StatusCode::FORBIDDEN,
+        "This account signs in with an identity provider.",
+    )
+}

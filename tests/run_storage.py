@@ -3,12 +3,14 @@
 import argparse
 import json
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import subprocess
 import sys
 import tarfile
 import tempfile
 
+from support import broker_upstream
 from support import postgres as fixtures
 from support import mfa_legacy
 
@@ -24,6 +26,9 @@ REALM_AUTH_BROWSER_TESTS = ("realm_mfa_screen_contract", "realm_mfa_browser_cont
 DIRECTORY_TESTS = tuple(f"directory_c{i:02}" for i in range(1,38)) + ("directory_input_refusals", "directory_response_policy", "directory_realm_upgrade", "directory_workspace_navigation")
 DIRECTORY_BROWSER_TESTS = tuple("directory_screen_"+s for s in ("t1","t2","t3","u1","u2","u3")) + ("directory_browser_interactions", "directory_browser_workspace")
 OIDC_TESTS = tuple(f"oidc_c{i:02}" for i in range(1, 12)) + ("oidc_c12", "oidc_c13", "oidc_c14", "oidc_csp_scope", "oidc_c15", "oidc_c16", "oidc_c17", "oidc_c18", "oidc_c19", "oidc_c20", "oidc_c21", "oidc_c22", "oidc_c23", "oidc_c24", "oidc_c25_approval_forms", "oidc_c25", "oidc_c26", "oidc_c27", "oidc_c28", "oidc_c29", "oidc_c30", "oidc_c31", "oidc_c32", "oidc_c33", "oidc_operator_keyproof", "oidc_operator_compromise", "oidc_c34", "oidc_overlap_partial", "oidc_c36_fence_partial", "oidc_c36", "oidc_c37_audit_partial", "oidc_c37", "oidc_c39", "oidc_c40", "oidc_c41", "oidc_c42", "oidc_limit_instances", "oidc_authorize_shared_admission", "oidc_login_continuation", "oidc_login_expiry", "oidc_prompt_login_fresh")
+BROKER_RETURN_TESTS = tuple(f"broker_c{i:02}" for i in range(1, 20))
+OIDC_TESTS += BROKER_RETURN_TESTS
+OIDC_TESTS += ("broker_c20", "broker_c23", "broker_c24", "broker_c25", "broker_c26", "broker_c28", "broker_c30", "broker_c22", "broker_c27", "broker_c37")
 OIDC_BROWSER_TESTS = ("browser_oidc_applications", "browser_oidc_reference", "oidc_c35",)
 OIDC_EXTERNAL_TESTS = ("oidc_oidf_provider_plan", "oidc_c43_processes", "oidc_c43")
 
@@ -115,7 +120,10 @@ def main():
     parser.add_argument("--mfa-policy", action="store_true", help="Batch exact realm MFA policy, flow and TOTP proofs")
     parser.add_argument("--mfa-recovery",action="store_true",help="Batch exact factor recovery proofs")
     parser.add_argument("--mfa-security",action="store_true",help="Batch exact MFA lifecycle and security bounds proofs")
+    parser.add_argument("--broker-returns", action="store_true", help="Run the 19 registration and browser-return proofs together")
     args = parser.parse_args()
+    if args.broker_returns and (args.target != "realm_oidc" or args.proof):
+        parser.error("--broker-returns requires --target realm_oidc without --proof")
     security_tests=("realm_mfa_c47", "realm_mfa_admission_contract", "realm_mfa_security_contract")
     if args.mfa_security and (args.proof or args.mfa_operations or args.mfa_webauthn or args.mfa_account or args.mfa_policy or args.mfa_recovery or args.target != "realm_authentication"):
         parser.error("--mfa-security requires realm_authentication target without other selections")
@@ -153,12 +161,15 @@ def main():
         identity = json.loads(fixtures.command("docker", "image", "inspect", image))[0]
         containers = []
         try:
-            with tempfile.TemporaryDirectory(prefix="bloc-setup-fixture-") as temporary:
+            with tempfile.TemporaryDirectory(prefix="bloc-setup-fixture-") as temporary, ExitStack() as services:
                 directory = Path(temporary)
                 fixtures.certificate(directory, "ca")
                 fixtures.certificate(directory, "other-ca")
                 fixtures.certificate(directory, "matching", "127.0.0.1")
                 fixtures.certificate(directory, "wrong-name", "127.0.0.2")
+                broker_origin = None
+                if args.target in (None, "realm_oidc") and (not args.proof or args.proof.startswith("broker_c")):
+                    broker_origin = services.enter_context(broker_upstream.provider(directory))
                 ports = [fixtures.start_fixture(identity["Id"], directory, name, containers)
                          for name in ("matching", "wrong-name", "plain")]
                 subprocess.run(["docker", "exec", "-i", containers[0], "psql", "-U", "probe",
@@ -170,6 +181,8 @@ def main():
                     "BLOC_SETUP_OTHER_CA": str(directory / "other-ca.crt"),
                     "BLOC_SETUP_WRONG_NAME_PORT": ports[1], "BLOC_SETUP_PLAIN_PORT": ports[2],
                 }
+                if broker_origin:
+                    environment["BLOC_BROKER_FIXTURE_ORIGIN"] = broker_origin
                 if legacy:
                     environment["BLOC_REALM_LEGACY_BINARY"] = legacy
                 if retained_mfa:
@@ -184,6 +197,8 @@ def main():
                     selection += ["--skip", "browser_", "--skip", "oidc_c35", "--skip", "directory_screen_"]
                     for proof in REALM_AUTH_BROWSER_TESTS:
                         selection += ["--skip", proof]
+                if args.broker_returns:
+                    selection += ["--exact", *BROKER_RETURN_TESTS]
                 targets = ["--test", args.target] if args.target else ["--lib", "--test", "setup_storage", "--test", "operator", "--test", "storage_tls", "--test", "administrator_access", "--test", "administrator_operations", "--test", "realm_user_management", "--test", "realm_authentication", "--test", "realm_oidc"]
                 print(f"Running PostgreSQL {major} regression tests", flush=True)
                 run = run_logged(
@@ -197,9 +212,9 @@ def main():
                                 "repo_digests": identity.get("RepoDigests"), "exit_code": run.returncode})
                 (args.output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
                 run.check_returncode()
-                inventory = security_tests if args.mfa_security else recovery_tests if args.mfa_recovery else MFA_POLICY_TESTS if args.mfa_policy else tuple(f"realm_mfa_c{i:02}" for i in range(49,59)) if args.mfa_account else tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) if args.mfa_webauthn else tuple(t for t in REALM_AUTH_TESTS if t.startswith("realm_mfa_")) if args.mfa_operations else (args.proof,) if args.proof else (REALM_AUTH_TESTS if args.target == "realm_authentication" else OIDC_TESTS if args.target == "realm_oidc" else DIRECTORY_TESTS) if args.target else TESTS + ADMIN_TESTS + OPERATIONS_TESTS + WORKER_TESTS + DIRECTORY_TESTS + REALM_AUTH_TESTS + OIDC_TESTS
+                inventory = BROKER_RETURN_TESTS if args.broker_returns else security_tests if args.mfa_security else recovery_tests if args.mfa_recovery else MFA_POLICY_TESTS if args.mfa_policy else tuple(f"realm_mfa_c{i:02}" for i in range(49,59)) if args.mfa_account else tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) if args.mfa_webauthn else tuple(t for t in REALM_AUTH_TESTS if t.startswith("realm_mfa_")) if args.mfa_operations else (args.proof,) if args.proof else (REALM_AUTH_TESTS if args.target == "realm_authentication" else OIDC_TESTS if args.target == "realm_oidc" else DIRECTORY_TESTS) if args.target else TESTS + ADMIN_TESTS + OPERATIONS_TESTS + WORKER_TESTS + DIRECTORY_TESTS + REALM_AUTH_TESTS + OIDC_TESTS
                 browser_inventory = REALM_AUTH_BROWSER_TESTS if args.target == "realm_authentication" else OIDC_BROWSER_TESTS if args.target == "realm_oidc" else DIRECTORY_BROWSER_TESTS if args.target else BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + REALM_AUTH_BROWSER_TESTS + OIDC_BROWSER_TESTS
-                for test in inventory + (() if args.proof or args.mfa_operations or args.mfa_webauthn or args.mfa_account or args.mfa_policy or args.mfa_recovery or args.mfa_security else browser_inventory if args.browser_python else ()):
+                for test in inventory + (() if args.broker_returns or args.proof or args.mfa_operations or args.mfa_webauthn or args.mfa_account or args.mfa_policy or args.mfa_recovery or args.mfa_security else browser_inventory if args.browser_python else ()):
                     if f"test {test} ... ok" not in run.stdout:
                         raise RuntimeError(f"named proof did not run: {test}")
         finally:

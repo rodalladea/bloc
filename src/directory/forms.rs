@@ -85,3 +85,53 @@ pub(super) async fn read_submission(
     }
     Ok(form)
 }
+
+pub(super) fn peer(request: &Request) -> Option<std::net::SocketAddr> {
+    request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0)
+}
+pub(super) async fn workspace(
+    app: &Application,
+    path: &str,
+    headers: &HeaderMap,
+    peer: Option<std::net::SocketAddr>,
+    realm: &str,
+    hx: bool,
+) -> Result<([u8; 32], crate::workspace::Workspace, String, String), Box<axum::response::Response>>
+{
+    use super::view::failure;
+    use crate::administrator::expired;
+    let Some(peer) = peer else {
+        return Err(Box::new(failure(path, StatusCode::FORBIDDEN, hx)));
+    };
+    let source = match sec::source(&app.config, headers, peer) {
+        Ok(s) => s.to_string(),
+        Err(status) => return Err(Box::new(failure(path, status, hx))),
+    };
+    let Some(session) = sec::cookie(headers, "__Host-bloc-admin").map(|s| sec::digest(&s)) else {
+        return Err(Box::new(expired(hx)));
+    };
+    let owner = match app.storage.authorize(&session).await {
+        Ok(Some(v)) => v,
+        Ok(None) => return Err(Box::new(expired(hx))),
+        Err(_) => return Err(Box::new(failure(path, StatusCode::SERVICE_UNAVAILABLE, hx))),
+    };
+    let current = match app
+        .storage
+        .directory_realms(&session, Some(realm), None)
+        .await
+    {
+        Ok(v) => v.into_iter().next(),
+        Err(_) => return Err(Box::new(failure(path, StatusCode::SERVICE_UNAVAILABLE, hx))),
+    };
+    let Some(current) = current else {
+        return Err(Box::new(failure(path, StatusCode::NOT_FOUND, hx)));
+    };
+    let workspace = match crate::workspace::Workspace::load(&app.storage, &session, current).await {
+        Ok(w) => w,
+        Err(_) => return Err(Box::new(failure(path, StatusCode::SERVICE_UNAVAILABLE, hx))),
+    };
+    Ok((session, workspace, owner.email, source))
+}

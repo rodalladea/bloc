@@ -1,6 +1,8 @@
 //! Shared setup authority. Callers must validate credentials and hash passwords first.
 
 mod administrator;
+pub(crate) mod broker;
+pub(crate) mod broker_ownership;
 pub(crate) mod directory;
 mod mfa_keys;
 pub(crate) mod oidc_applications;

@@ -10,7 +10,9 @@ setup, sign-in, sessions, password change, operator recovery and administration
 home now use shared PostgreSQL. Production authentication approval remains blocked
 on full acceptance and MFA. Realm-user authentication and My Account are under
 acceptance testing. Realm OIDC sign-in and token issuance are under implementation
-and validation; external identity provider configuration and SAML are not implemented.
+and validation. Realm-scoped upstream provider configuration and browser returns are
+under validation. See [provider provisioning](docs/realm-oidc-broker-operations.md).
+SAML is planned.
 
 Administrator entry opens the last available realm in this browser, the sole
 realm, or the realm list. The workspace menu switches realms and exposes explicit

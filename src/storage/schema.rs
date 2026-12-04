@@ -219,6 +219,60 @@ impl Storage {
                     )),
                     false,
                 ),
+                Migration::new(
+                    26,
+                    "broker_provider".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0026_broker_provider.sql"
+                    )),
+                    false,
+                ),
+                Migration::new(
+                    27,
+                    "broker_attempt".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0027_broker_attempt.sql"
+                    )),
+                    false,
+                ),
+                Migration::new(
+                    28,
+                    "broker_identity".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0028_broker_identity.sql"
+                    )),
+                    false,
+                ),
+                Migration::new(
+                    29,
+                    "realm_primary_proof".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0029_realm_primary_proof.sql"
+                    )),
+                    false,
+                ),
+                Migration::new(
+                    30,
+                    "broker_sign_in".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0030_broker_sign_in.sql"
+                    )),
+                    false,
+                ),
+                Migration::new(
+                    31,
+                    "broker_issuer".into(),
+                    MigrationType::Simple,
+                    sqlx::SqlStr::from_static(include_str!(
+                        "../../migrations/0031_broker_issuer.sql"
+                    )),
+                    false,
+                ),
             ]
             .into(),
             ..Migrator::DEFAULT

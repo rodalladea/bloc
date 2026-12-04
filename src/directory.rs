@@ -2,6 +2,7 @@
 
 mod applications;
 mod forms;
+mod providers;
 mod read;
 mod resource;
 mod submission;
@@ -68,6 +69,9 @@ fn version(value: &str) -> Option<i64> {
 }
 
 pub(crate) async fn handler(State(app): State<Application>, request: Request) -> Response {
+    if request.uri().path().split('/').nth(4) == Some("identity-providers") {
+        return providers::handler(app, request).await;
+    }
     if request.uri().path().split('/').nth(4) == Some("applications") {
         return applications::handler(app, request).await;
     }
