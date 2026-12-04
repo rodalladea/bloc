@@ -246,7 +246,7 @@ impl Binding {
                 || c.iat > now.saturating_add(60)
                 || c.iat >= c.exp
                 || c.exp <= now
-                || c.auth_time.is_some_and(|a| a > c.iat.saturating_add(60))
+                || c.auth_time.is_some_and(|a| a > now.saturating_add(60))
                 || c.sub.is_empty()
                 || c.sub.len() > 255
                 || !c.sub.is_ascii()

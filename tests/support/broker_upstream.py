@@ -137,6 +137,9 @@ def provider(directory):
                 del claims["auth_time"]
             elif mode == "stale_auth_time":
                 claims["auth_time"] -= 600
+            elif mode == "future_auth_time":
+                claims["iat"] = now + 45
+                claims["auth_time"] = now + 90
             if mode in bad:
                 k,v=bad[mode]
                 claims[k]=v

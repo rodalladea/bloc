@@ -144,7 +144,7 @@ async fn broker_c32() {
     broker_enrolled(&mut b).await;
     let callback = "https://fresh.example.test/cb";
     let app = broker_app(&mut b.admin, callback, "admin").await;
-    for mode in ["missing_auth_time", "stale_auth_time", ""] {
+    for mode in ["missing_auth_time", "stale_auth_time", "future_auth_time", ""] {
         let id = broker_interaction(&mut b.browser, &app, callback, "&max_age=0").await;
         let auth = broker_bound_start(&mut b, &id).await;
         assert!(auth.query_pairs().any(|(k, v)| k == "max_age" && v == "0"));
@@ -176,6 +176,68 @@ async fn broker_c32() {
         assert!(location(&headers).starts_with(&format!("{callback}?code=")));
         assert_eq!(broker_code_count(&b.f).await, 1);
     }
+}
+
+#[tokio::test]
+#[ignore = "TLS fixture"]
+async fn broker_upgrade_report() {
+    use std::sync::{Arc, Mutex};
+    #[derive(Clone)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let log = Capture(Default::default());
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let fixture = Fixture::new("broker_upgrade_report").await;
+    let mut connection = fixture.admin.acquire().await.unwrap();
+    sqlx::raw_sql("SET session_replication_role = replica")
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO bloc.realm_mfa_flow(realm_id,user_id,bearer_digest,browser_digest,purpose,credential_version,factor_epoch,policy_version,user_version,password_verified_at,csrf_token,created_at,expires_at,primary_proof_id) VALUES(gen_random_uuid(),gen_random_uuid(),decode(repeat('01',32),'hex'),decode(repeat('02',32),'hex'),'login',1,1,1,1,clock_timestamp(),decode(repeat('03',32),'hex'),clock_timestamp(),clock_timestamp()+interval '1 minute',gen_random_uuid()); \
+         INSERT INTO bloc.realm_mfa_recovery_form(realm_id,user_id,link_digest,browser_digest,csrf_token,credential_version,user_version,policy_version,factor_epoch,created_at,expires_at) VALUES(gen_random_uuid(),gen_random_uuid(),decode(repeat('04',32),'hex'),decode(repeat('05',32),'hex'),decode(repeat('06',32),'hex'),1,1,1,1,clock_timestamp(),clock_timestamp()+interval '1 minute'); \
+         INSERT INTO bloc.realm_mfa_recovery_link(realm_id,user_id,token_digest,issued_by,credential_version,user_version,factor_epoch,issued_at,expires_at) VALUES(gen_random_uuid(),gen_random_uuid(),decode(repeat('07',32),'hex'),gen_random_uuid(),1,1,1,clock_timestamp(),clock_timestamp()+interval '1 minute')",
+    )
+    .execute(&mut *connection)
+    .await
+    .unwrap();
+    sqlx::raw_sql("SET session_replication_role = origin")
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    let migration = include_str!("../../migrations/0029_realm_primary_proof.sql");
+    let cleanup = migration
+        .split_once("-- Temporary pre-upgrade evidence has no source/purpose binding in the new model.\n")
+        .unwrap()
+        .1
+        .split_once("\nALTER TABLE bloc.realm_mfa_flow ALTER COLUMN primary_proof_id")
+        .unwrap()
+        .0;
+    sqlx::raw_sql(cleanup)
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    let output = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        output.contains(
+            "closed pre-upgrade realm MFA authority: flows=1, recovery_forms=1, recovery_links=1"
+        ),
+        "{output}"
+    );
 }
 
 #[tokio::test]

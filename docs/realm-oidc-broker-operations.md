@@ -55,6 +55,21 @@ the provider. Verify its escaped label in that realm's sign-in page. Testing
 uses the disposable TLS upstream in the broker return suite. Pilot enablement
 requires the maintainer's separate review of Keycloak interoperability.
 
+## Upgrade
+
+The forward migration for source-bound primary proofs closes pre-upgrade
+restricted MFA flows and temporary recovery forms and links. Those records do
+not identify the primary method that created them, so users restart sign-in or
+factor recovery after the upgrade. The migration emits one PostgreSQL `NOTICE`
+with separate counts for each closed category; the standard `info` application
+log records that notice while `bloc database migrate` runs. Retain the migration
+output with the upgrade record.
+
+For `max_age=0`, the broker requires a signed upstream `auth_time` no later than
+60 seconds ahead of bloc's clock and at or after the provider request. Keep the
+provider and bloc clocks synchronized; a later claim is rejected rather than
+treated as fresh authentication.
+
 ## Rotation and emergency disable
 
 Stage a new positive revision alongside the old material, restart each replica

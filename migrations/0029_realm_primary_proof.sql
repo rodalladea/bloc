@@ -58,9 +58,22 @@ ALTER TABLE bloc.realm_user_session ALTER COLUMN primary_proof_id SET NOT NULL,
     ADD FOREIGN KEY(realm_id,user_id,primary_proof_id) REFERENCES bloc.realm_primary_proof(realm_id,user_id,id);
 
 -- Temporary pre-upgrade evidence has no source/purpose binding in the new model.
-DELETE FROM bloc.realm_mfa_flow;
-DELETE FROM bloc.realm_mfa_recovery_form;
-DELETE FROM bloc.realm_mfa_recovery_link;
+DO $$
+DECLARE
+    closed_flows bigint;
+    closed_recovery_forms bigint;
+    closed_recovery_links bigint;
+BEGIN
+    DELETE FROM bloc.realm_mfa_flow;
+    GET DIAGNOSTICS closed_flows = ROW_COUNT;
+    DELETE FROM bloc.realm_mfa_recovery_form;
+    GET DIAGNOSTICS closed_recovery_forms = ROW_COUNT;
+    DELETE FROM bloc.realm_mfa_recovery_link;
+    GET DIAGNOSTICS closed_recovery_links = ROW_COUNT;
+    RAISE NOTICE 'closed pre-upgrade realm MFA authority: flows=%, recovery_forms=%, recovery_links=%',
+        closed_flows, closed_recovery_forms, closed_recovery_links;
+END
+$$;
 ALTER TABLE bloc.realm_mfa_flow ALTER COLUMN primary_proof_id SET NOT NULL,
     ADD FOREIGN KEY(realm_id,user_id,primary_proof_id) REFERENCES bloc.realm_primary_proof(realm_id,user_id,id);
 CREATE INDEX mfa_flow_primary ON bloc.realm_mfa_flow(primary_proof_id);
