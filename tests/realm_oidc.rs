@@ -2967,6 +2967,12 @@ async fn oidc_c12() {
     .unwrap();
     assert_eq!(claims["auth_time"], old);
     sqlx::query("UPDATE bloc.realm_user_session SET password_verified_at=clock_timestamp()-interval '2 hours' WHERE session_digest=$1").bind(session.as_slice()).execute(&t.f.admin).await.unwrap();
+    // max_age now reads the typed primary proof, not only the session mirror.
+    sqlx::query("UPDATE bloc.realm_primary_proof SET observed_at=clock_timestamp()-interval '2 hours',password_verified_at=clock_timestamp()-interval '2 hours' WHERE id=(SELECT primary_proof_id FROM bloc.realm_user_session WHERE session_digest=$1)")
+        .bind(session.as_slice())
+        .execute(&t.f.admin)
+        .await
+        .unwrap();
     let (status, html, headers) = t.b.request("GET", &format!("{auth}&max_age=10"), &[]).await;
     assert!(status.is_redirection(), "{html}");
     assert_eq!(headers["location"], format!("/realms/{REALM}/login"));
