@@ -20,3 +20,4 @@
 /platforms/
 /platform/
 __pycache__/
+/tests/support/broker-reference/node_modules/

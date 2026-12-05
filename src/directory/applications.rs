@@ -1,17 +1,16 @@
 use super::{forms, new_uuid, uuid, view::failure};
 use crate::{
     Application,
-    administrator::{cookie, expired},
+    administrator::cookie,
     request_security as sec,
     storage::oidc_applications::{Client, ClientChange},
 };
 use askama::Template;
 use axum::{
-    extract::{ConnectInfo, Request},
+    extract::Request,
     http::{HeaderValue, Method, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
-use std::net::SocketAddr;
 
 #[derive(Default)]
 struct Page {
@@ -126,44 +125,15 @@ pub(super) async fn handler(app: Application, request: Request) -> Response {
         return failure(&path, StatusCode::NOT_FOUND, hx);
     }
     let headers = request.headers().clone();
-    let Some(peer) = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|c| c.0)
-    else {
-        return failure(&path, StatusCode::FORBIDDEN, hx);
-    };
-    let source = match sec::source(&app.config, &headers, peer) {
-        Ok(s) => s.to_string(),
-        Err(status) => return failure(&path, status, hx),
-    };
-    let Some(session) = sec::cookie(&headers, "__Host-bloc-admin").map(|s| sec::digest(&s)) else {
-        return expired(hx);
-    };
-    let owner = match app.storage.authorize(&session).await {
-        Ok(Some(v)) => v,
-        Ok(None) => return expired(hx),
-        Err(_) => return failure(&path, StatusCode::SERVICE_UNAVAILABLE, hx),
-    };
-    let current = match app
-        .storage
-        .directory_realms(&session, Some(realm), None)
-        .await
-    {
-        Ok(v) => v.into_iter().next(),
-        Err(_) => return failure(&path, StatusCode::SERVICE_UNAVAILABLE, hx),
-    };
-    let Some(current) = current else {
-        return failure(&path, StatusCode::NOT_FOUND, hx);
-    };
-    let workspace = match crate::workspace::Workspace::load(&app.storage, &session, current).await {
-        Ok(w) => w,
-        Err(_) => return failure(&path, StatusCode::SERVICE_UNAVAILABLE, hx),
-    };
+    let (session, workspace, email, source) =
+        match forms::workspace(&app, &path, &headers, forms::peer(&request), realm, hx).await {
+            Ok(ctx) => ctx,
+            Err(r) => return *r,
+        };
     let mut p = Page {
         issuer: app.config.realm_issuer(&workspace.current.id),
         workspace,
-        email: owner.email,
+        email,
         realm: realm.into(),
         list: item.is_none() && is_get,
         new: item == Some("new"),

@@ -110,13 +110,22 @@ async fn admin_handle(
         ));
     }
     if let Some(u) = &user {
-        let credential = app.storage.realm_has_credential(r, &u.id, &session).await?;
+        let access = app
+            .storage
+            .realm_access_method(r, &u.id, &session)
+            .await?
+            .ok_or_else(|| Failure::new(StatusCode::NOT_FOUND, "This user is unavailable."))?;
+        let credential = access == "password";
         p.purpose = if credential { "reset" } else { "activation" }.into();
         p.state = if credential {
             "issue"
         } else {
             "issue-activation"
         };
+        if access == "broker" {
+            p.state = "issue-broker";
+            p.link = format!("/admin/realms/{r}/users/{}/mfa-recovery", u.id);
+        }
         p.title = "User access".into();
         p.intro = u.user_label();
         p.version = u.version;

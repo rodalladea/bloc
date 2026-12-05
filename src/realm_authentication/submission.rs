@@ -311,7 +311,10 @@ async fn prepare(
             if operation == "password" {
                 if !app
                     .worker
-                    .verify(val(form, "current_password").into(), p.account.phc.clone())
+                    .verify(
+                        val(form, "current_password").into(),
+                        p.account.phc.clone().ok_or_else(no_password)?,
+                    )
                     .await?
                 {
                     p.invalid("current_password", "Check your current password.");
@@ -321,7 +324,7 @@ async fn prepare(
                         hx,
                     )));
                 }
-                expected = p.account.credential;
+                expected = p.account.credential.ok_or_else(no_password)?;
             }
             values.push(app.worker.hash(val(form, "password").into()).await?);
             if operation == "password" {

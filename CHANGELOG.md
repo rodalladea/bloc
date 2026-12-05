@@ -5,6 +5,12 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+### Added
+
+- Add realm-scoped upstream OIDC sign-in, protected linked-account changes, and
+  supervised recovery for broker-only accounts. Pilot enablement still requires
+  separate maintainer review of Keycloak interoperability.
+
 ## 0.9.0 - 2026-12-03
 
 ### Changed

@@ -10,7 +10,7 @@ use askama::Template;
 use axum::{
     Json,
     extract::Request,
-    http::{Method, StatusCode},
+    http::{HeaderValue, Method, StatusCode, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
 
@@ -36,9 +36,16 @@ pub(super) fn attach_callback_origin(response: &mut Response, callback: &str) {
     }
     let origin = url.origin().ascii_serialization();
     if origin.starts_with("https://") {
-        response
-            .extensions_mut()
-            .insert(crate::OidcFormOrigin(origin));
+        if let Some(allowed) = response.extensions_mut().get_mut::<crate::OidcFormOrigin>() {
+            if !allowed.0.split_whitespace().any(|item| item == origin) {
+                allowed.0.push(' ');
+                allowed.0.push_str(&origin);
+            }
+        } else {
+            response
+                .extensions_mut()
+                .insert(crate::OidcFormOrigin(origin));
+        }
     }
 }
 
@@ -354,7 +361,49 @@ pub(super) async fn authorize(
                     "The sign-in request is invalid.",
                 ));
             }
-            let mut response = nav(&format!("/realms/{realm}/login"), false);
+            let mut login = format!("/realms/{realm}/login");
+            let broker_available = !app
+                .storage
+                .broker_providers(None, realm, None)
+                .await
+                .map_err(|_| {
+                    Failure::new(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "Sign-in is temporarily unavailable.",
+                    )
+                })?
+                .is_empty();
+            let mut scoped = None;
+            if broker_available {
+                let id = app
+                    .storage
+                    .broker_interaction(
+                        realm,
+                        &sec::digest(&browser_value),
+                        fields.contains_key("max_age")
+                            || fields.get("prompt").is_some_and(|v| v == "login"),
+                    )
+                    .await
+                    .map_err(|_| {
+                        Failure::new(
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            "Sign-in is temporarily unavailable.",
+                        )
+                    })?
+                    .ok_or_else(Failure::csrf)?;
+                login.push_str(&format!("?interaction={id}"));
+                scoped = Some(cookie_name(realm, Some(&format!("oidc-{id}"))));
+            }
+            let mut response = nav(&login, false);
+            if let Some(name) = scoped {
+                let value = format!(
+                    "{name}={browser_value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900"
+                );
+                response.headers_mut().append(
+                    header::SET_COOKIE,
+                    HeaderValue::from_str(&value).map_err(|_| Failure::csrf())?,
+                );
+            }
             cookie(
                 &mut response,
                 &cookie_name(realm, Some("oidc")),
@@ -477,9 +526,13 @@ pub(super) async fn interaction(
     let session = sec::cookie(request.headers(), &cookie_name(realm, None))
         .map(|s| sec::digest(&s))
         .ok_or_else(Failure::csrf)?;
-    let browser = sec::cookie(request.headers(), &cookie_name(realm, Some("oidc")))
-        .map(|s| sec::digest(&s))
-        .ok_or_else(Failure::csrf)?;
+    let browser = sec::cookie(
+        request.headers(),
+        &cookie_name(realm, Some(&format!("oidc-{interaction}"))),
+    )
+    .or_else(|| sec::cookie(request.headers(), &cookie_name(realm, Some("oidc"))))
+    .map(|s| sec::digest(&s))
+    .ok_or_else(Failure::csrf)?;
     let form = post(app, request).await?;
     let csrf = form
         .get("csrf")
@@ -552,9 +605,13 @@ async fn resume(
     let session = sec::cookie(request.headers(), &cookie_name(realm, None))
         .map(|s| sec::digest(&s))
         .ok_or_else(Failure::csrf)?;
-    let browser = sec::cookie(request.headers(), &cookie_name(realm, Some("oidc")))
-        .map(|s| sec::digest(&s))
-        .ok_or_else(Failure::csrf)?;
+    let browser = sec::cookie(
+        request.headers(),
+        &cookie_name(realm, Some(&format!("oidc-{interaction}"))),
+    )
+    .or_else(|| sec::cookie(request.headers(), &cookie_name(realm, Some("oidc"))))
+    .map(|s| sec::digest(&s))
+    .ok_or_else(Failure::csrf)?;
     let csrf = sec::encode(&sec::random().map_err(|_| {
         Failure::new(
             StatusCode::SERVICE_UNAVAILABLE,

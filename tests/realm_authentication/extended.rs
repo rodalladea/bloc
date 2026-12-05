@@ -635,11 +635,11 @@ async fn prove_bounded_insertion_cleanup() {
     );
     assert_eq!(sqlx::query_scalar::<_,String>("SELECT row_to_json(t)::text FROM bloc.realm_admission_bucket t WHERE scope='exchange_realm'").fetch_one(&f.admin).await.unwrap(),live);
     realm_clear_budgets(&f).await;
-    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label) SELECT u.realm_id,u.id,decode(lpad(to_hex(n),64,'0'),'hex'),1,statement_timestamp()-interval '2 hours',statement_timestamp()-interval '2 hours',statement_timestamp()-interval '1 hour','Unknown device' FROM bloc.realm_user u CROSS JOIN generate_series(1,1001)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label,password_verified_at) SELECT u.realm_id,u.id,decode(lpad(to_hex(n),64,'0'),'hex'),1,statement_timestamp()-interval '2 hours',statement_timestamp()-interval '2 hours',statement_timestamp()-interval '1 hour','Unknown device',statement_timestamp()-interval '2 hours' FROM bloc.realm_user u CROSS JOIN generate_series(1,1001)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
     let mut other = Browser::new(&f).await;
     realm_login(&mut other, OTHER).await;
     // The OTHER login removed1000; restore1000 expired records so the target insertion has1001 to clean.
-    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label) SELECT u.realm_id,u.id,decode(lpad(to_hex(n+2000),64,'0'),'hex'),1,statement_timestamp()-interval '2 hours',statement_timestamp()-interval '2 hours',statement_timestamp()-interval '1 hour','Unknown device' FROM bloc.realm_user u CROSS JOIN generate_series(1,1000)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label,password_verified_at) SELECT u.realm_id,u.id,decode(lpad(to_hex(n+2000),64,'0'),'hex'),1,statement_timestamp()-interval '2 hours',statement_timestamp()-interval '2 hours',statement_timestamp()-interval '1 hour','Unknown device',statement_timestamp()-interval '2 hours' FROM bloc.realm_user u CROSS JOIN generate_series(1,1000)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
     let live: String = sqlx::query_scalar(
         "SELECT row_to_json(t)::text FROM bloc.realm_user_session t WHERE realm_id=$1::text::uuid",
     )

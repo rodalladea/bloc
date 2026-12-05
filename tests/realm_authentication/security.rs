@@ -356,7 +356,7 @@ async fn realm_auth_c14() {
         .await
         .unwrap();
     let token = b.token(&format!("/realms/{REALM}/login")).await;
-    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label) SELECT u.realm_id,u.id,decode(lpad(to_hex(n),64,'0'),'hex'),1,statement_timestamp(),statement_timestamp(),statement_timestamp()+interval '30 minutes','Unknown device' FROM bloc.realm_user u CROSS JOIN generate_series(1,100000)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label,password_verified_at) SELECT u.realm_id,u.id,decode(lpad(to_hex(n),64,'0'),'hex'),1,statement_timestamp(),statement_timestamp(),statement_timestamp()+interval '30 minutes','Unknown device',statement_timestamp() FROM bloc.realm_user u CROSS JOIN generate_series(1,100000)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
     let (status, _, headers) = b
         .request(
             "POST",
@@ -586,7 +586,7 @@ async fn realm_auth_c20() {
     sqlx::query("INSERT INTO bloc.realm_admission_bucket SELECT 'form_source',decode(lpad(to_hex(n),64,'0'),'hex'),ARRAY[statement_timestamp()-interval '1 hour'],statement_timestamp()-interval '1 minute' FROM generate_series(1,1001)n").execute(&f.admin).await.unwrap();
     sqlx::query("INSERT INTO bloc.realm_denial_aggregate SELECT date_trunc('minute',statement_timestamp())-interval '8 days'-n*interval '1 minute','sign_in','credentials',1 FROM generate_series(1,1001)n").execute(&f.admin).await.unwrap();
     sqlx::query("INSERT INTO bloc.security_audit_event(installation_id,action,outcome,occurred_at) SELECT 1,'restore','success',statement_timestamp()-interval '91 days' FROM generate_series(1,1001)").execute(&f.admin).await.unwrap();
-    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label) SELECT u.realm_id,u.id,decode(lpad(to_hex(n),64,'0'),'hex'),1,statement_timestamp()-interval '1 hour',statement_timestamp()-interval '1 hour',statement_timestamp()-interval '30 minutes','Unknown device' FROM bloc.realm_user u CROSS JOIN generate_series(1,1001)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_session(realm_id,user_id,session_digest,credential_version,created_at,last_activity_at,expires_at,device_label,password_verified_at) SELECT u.realm_id,u.id,decode(lpad(to_hex(n),64,'0'),'hex'),1,statement_timestamp()-interval '1 hour',statement_timestamp()-interval '1 hour',statement_timestamp()-interval '30 minutes','Unknown device',statement_timestamp()-interval '1 hour' FROM bloc.realm_user u CROSS JOIN generate_series(1,1001)n WHERE u.realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
     sqlx::query("SELECT bloc.maintain_access()")
         .execute(&m)
         .await

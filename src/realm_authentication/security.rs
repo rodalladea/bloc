@@ -106,11 +106,50 @@ pub(super) async fn handle(
         } else {
             val(&form, "operation").into()
         };
-        if !operation_visible(&p, &p.mfa_operation) {
+        let browser = sec::cookie(&h, &cookie_name(r, Some("account")))
+            .map(|v| sec::digest(&v))
+            .ok_or_else(Failure::csrf)?;
+        let intent = if p.mfa_operation.starts_with("broker:") {
+            Some(
+                app.storage
+                    .broker_intent_details(r, &session, &browser, &p.mfa_operation)
+                    .await
+                    .map_err(|_| broker_account::unavailable())?
+                    .ok_or_else(|| outcome("stale"))?,
+            )
+        } else {
+            None
+        };
+        if intent.is_none() && !operation_visible(&p, &p.mfa_operation) {
             return Err(Failure::new(
                 StatusCode::NOT_FOUND,
                 "This security action is unavailable.",
             ));
+        }
+        let links = app
+            .storage
+            .broker_links(r, &session)
+            .await
+            .map_err(|_| broker_account::unavailable())?;
+        p.broker_providers = app
+            .storage
+            .broker_providers(None, r, None)
+            .await
+            .map_err(|_| broker_account::unavailable())?
+            .into_iter()
+            .filter(|provider| {
+                links
+                    .iter()
+                    .any(|l| l.linked && l.enabled && l.provider == provider.id)
+                    && intent
+                        .as_ref()
+                        .is_none_or(|(target, _, _)| target != &provider.id)
+            })
+            .collect();
+        if !p.broker_providers.is_empty() || p.account.credential.is_none() {
+            p.intro =
+                "Verify with an available sign-in method, then complete any required local factor."
+                    .into();
         }
     } else if let Some(target) = label_target {
         let factor = p
@@ -157,6 +196,7 @@ pub(super) async fn handle(
         )
         .await?;
         let mut response = render(&p, StatusCode::OK, hx);
+        broker_account::origins(app, &p, &mut response);
         if let Some(browser) = new_browser {
             cookie(&mut response, &cookie_name(r, Some("account")), &browser);
         }
@@ -208,7 +248,10 @@ pub(super) async fn handle(
         .await?;
         if !app
             .worker
-            .verify(val(&form, "current_password").into(), p.account.phc.clone())
+            .verify(
+                val(&form, "current_password").into(),
+                p.account.phc.clone().ok_or_else(no_password)?,
+            )
             .await?
         {
             p.error = true;
@@ -224,7 +267,7 @@ pub(super) async fn handle(
                 session: &session,
                 browser: &browser,
                 csrf: &csrf,
-                credential: p.account.credential,
+                credential: p.account.credential.ok_or_else(no_password)?,
                 operation: &p.mfa_operation,
                 bearer: &sec::digest(&bearer),
                 new_csrf: &new_csrf,
@@ -314,7 +357,7 @@ fn valid_label(value: &str) -> bool {
 }
 fn operation_visible(p: &Page, op: &str) -> bool {
     if op == "password" {
-        return true;
+        return p.account.credential.is_some();
     }
     let enabled = p.mfa_policy.mode != crate::mfa::policy::Mode::Disabled;
     match op {
@@ -430,6 +473,33 @@ async fn continuation(
             .await?
             .ok_or_else(Failure::csrf)?;
         p.shell_csrf = sec::encode(&shell_token);
+        if let Some(id) = operation.strip_prefix("broker:") {
+            let (provider, label, op) = app
+                .storage
+                .broker_intent_details(r, &session, &access.browser, &operation)
+                .await
+                .map_err(|_| broker_account::unavailable())?
+                .ok_or_else(|| outcome("stale"))?;
+            p.state = "broker-intent";
+            p.title = if op == "link" {
+                format!("Link {label}")
+            } else {
+                format!("Unlink {label}?")
+            };
+            p.intro = format!("Account: {}", p.account.email);
+            p.path = format!("/realms/{r}/account/linked-accounts/{provider}/{op}");
+            p.csrf = p.shell_csrf.clone();
+            p.broker_interaction = id.to_string();
+            p.purpose = op;
+            p.broker_providers = app
+                .storage
+                .broker_providers(None, r, Some(&provider))
+                .await
+                .map_err(|_| broker_account::unavailable())?;
+            let mut response = render(&p, StatusCode::OK, hx);
+            broker_account::origins(app, &p, &mut response);
+            return Ok(response);
+        }
         p.mfa_policy = app
             .storage
             .realm_policy(r, None)

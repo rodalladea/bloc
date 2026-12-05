@@ -1,0 +1,22 @@
+<main id="content" tabindex="-1" class="settings-page" hx-history="false">
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/admin/realms/{{ p.realm }}/users">{{ p.workspace.current.name }}</a><span aria-hidden="true">/</span><a href="/admin/realms/{{ p.realm }}/identity-providers">Identity providers</a></nav>
+<div class="heading"><h1>{{ p.title }}</h1></div>
+{% if !p.error.is_empty() %}<div class="ui-notice ui-notice--error" role="alert" tabindex="-1" id="provider-error">{{ p.error }} <a href="/admin/realms/{{ p.realm }}/identity-providers{% if !p.list %}/{{ p.provider.id }}{% endif %}">Reload settings</a></div>{% endif %}
+{% if p.confirm %}
+<form method="post" action="/admin/realms/{{ p.realm }}/identity-providers/{{ p.provider.id }}">
+<input type="hidden" name="csrf" value="{{ p.csrf }}"><input type="hidden" name="version" value="{{ p.provider.version }}"><input type="hidden" name="confirmed" value="true">
+<p>Disabling {{ p.provider.name }} ends pending sign-ins and access through this provider. Anyone who relies on it as their only sign-in method will need assistance.</p>
+<div class="settings-actions"><a class="ui-button ui-button--ghost" href="/admin/realms/{{ p.realm }}/identity-providers/{{ p.provider.id }}">Cancel</a><button type="submit" name="action" value="disable">Disable provider</button></div></form>
+{% else %}
+{% if p.list %}{% if p.rows.is_empty() %}<p>No identity providers yet.</p>{% else %}<ul>{% for row in p.rows %}<li><a href="/admin/realms/{{ p.realm }}/identity-providers/{{ row.id }}">{{ row.name }}</a> <span class="ui-badge">{% if row.enabled %}Enabled{% else %}Disabled{% endif %}</span></li>{% endfor %}</ul>{% endif %}{% endif %}
+<form method="post" action="/admin/realms/{{ p.realm }}/identity-providers{% if !p.list %}/{{ p.provider.id }}{% endif %}">
+<input type="hidden" name="csrf" value="{{ p.csrf }}">{% if !p.list %}<input type="hidden" name="version" value="{{ p.provider.version }}">{% endif %}
+<section class="form-group"><div class="group-title"><h2>{% if p.list %}Create provider{% else %}Provider registration{% endif %}</h2></div>
+<div class="ui-field--row"><label for="provider-name">Display name</label><input id="provider-name" name="name" value="{{ p.provider.name }}" required maxlength="128" placeholder="Corporate sign-in"></div>
+<div class="ui-field--row"><label for="provider-issuer">Issuer</label><input id="provider-issuer" name="issuer" value="{{ p.provider.issuer }}" type="url" required maxlength="2048" placeholder="https://identity.example.org" {% if p.provider.pinned %}readonly{% endif %}></div>
+<div class="ui-field--row"><label for="provider-client">Client ID</label><input id="provider-client" name="client_id" value="{{ p.provider.client_id }}" required maxlength="512" placeholder="Registered client ID" {% if p.provider.pinned %}readonly{% endif %}></div>
+{% if !p.list %}<div class="ui-field--row"><span>Callback URL</span><code>{{ p.callback }}</code></div>
+<div class="ui-field--row"><label for="provider-revision">Secret binding</label><select id="provider-revision" name="binding_revision" aria-describedby="binding-status"><option value="">Select a revision</option>{% for rev in p.revisions %}<option value="{{ rev }}" {% if p.provider.revision.as_ref()==Some(rev) %}selected{% endif %}>Revision {{ rev }}</option>{% endfor %}</select><p class="ui-help" id="binding-status">{% if p.bound %}Provisioned{% else %}Not provisioned for the selected registration{% endif %}</p></div>
+<div class="ui-field--row"><span>Status</span><span>{% if p.provider.enabled %}Enabled{% else %}Disabled{% endif %}</span></div>
+<div class="ui-field--row"><label for="provider-policy">First sign-in</label><select id="provider-policy" name="first_login_mode"><option value="existing_only" {% if p.provider.mode=="existing_only" %}selected{% endif %}>Existing accounts only</option><option value="create_on_first_login" {% if p.provider.mode=="create_on_first_login" %}selected{% endif %}>Create an account on first sign-in</option></select></div>{% endif %}</section>
+<div class="settings-actions">{% if p.list %}<button type="submit">Create provider</button>{% else %}<button type="submit" name="action" value="save">Save settings</button>{% if p.provider.enabled %}<button type="submit" name="action" value="disable" formnovalidate>Disable provider</button>{% else %}<button type="submit" name="action" value="enable">Enable provider</button>{% endif %}{% endif %}</div></form>{% endif %}</main>

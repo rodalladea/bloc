@@ -9,6 +9,7 @@ mod test_common;
 
 pub mod administrator;
 mod assets;
+mod broker;
 pub mod config;
 pub mod credentials;
 mod directory;

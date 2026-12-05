@@ -23,6 +23,36 @@ async fn start(name: &str) -> (Fixture, Browser) {
     create_realm(&mut b, REALM, "Acme").await;
     (f, b)
 }
+
+async fn realm_password_browser(f: &Fixture) -> Browser {
+    let hash = bloc::credentials::PasswordWorker::new()
+        .hash("a synthetic password".into())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user(id,realm_id,email,created_at,updated_at) VALUES($1::text::uuid,$2::text::uuid,'Alice@example.test',clock_timestamp(),clock_timestamp())").bind(USER).bind(REALM).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_credential(realm_id,user_id,password_hash,credential_version,password_changed_at) VALUES($1::text::uuid,$2::text::uuid,$3,1,clock_timestamp())").bind(REALM).bind(USER).bind(hash).execute(&f.admin).await.unwrap();
+    let mut b = Browser::new(f).await;
+    let p = format!("/realms/{REALM}/login");
+    let csrf = b.token(&p).await;
+    let (s, h, _) = b
+        .request(
+            "POST",
+            &p,
+            &[
+                ("csrf", &csrf),
+                ("email", "Alice@example.test"),
+                ("password", "a synthetic password"),
+            ],
+        )
+        .await;
+    assert_eq!(s, 303, "{h}");
+    assert!(
+        b.cookies
+            .contains_key(&format!("__Host-bloc-realm-{REALM}"))
+    );
+    b
+}
+
 fn oidc_wire(port: u16, method: &str, path: &str, authorization: &str, body: &str) -> String {
     use std::io::{Read, Write};
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -355,31 +385,7 @@ async fn oidc_c06() {
 async fn oidc_c07() {
     let (f, mut admin) = start("oidcc07").await;
     let (id, _) = created(&mut admin).await;
-    let hash = bloc::credentials::PasswordWorker::new()
-        .hash("a synthetic password".into())
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO bloc.realm_user(id,realm_id,email,created_at,updated_at) VALUES($1::text::uuid,$2::text::uuid,'Alice@example.test',clock_timestamp(),clock_timestamp())").bind(USER).bind(REALM).execute(&f.admin).await.unwrap();
-    sqlx::query("INSERT INTO bloc.realm_user_credential(realm_id,user_id,password_hash,credential_version,password_changed_at) VALUES($1::text::uuid,$2::text::uuid,$3,1,clock_timestamp())").bind(REALM).bind(USER).bind(hash).execute(&f.admin).await.unwrap();
-    let mut b = Browser::new(&f).await;
-    let p = format!("/realms/{REALM}/login");
-    let csrf = b.token(&p).await;
-    let (s, h, _) = b
-        .request(
-            "POST",
-            &p,
-            &[
-                ("csrf", &csrf),
-                ("email", "Alice@example.test"),
-                ("password", "a synthetic password"),
-            ],
-        )
-        .await;
-    assert_eq!(s, 303, "{h}");
-    assert!(
-        b.cookies
-            .contains_key(&format!("__Host-bloc-realm-{REALM}"))
-    );
+    let mut b = realm_password_browser(&f).await;
     for path in [list(), details(&id)] {
         for hx in [false, true] {
             let headers = if hx {
@@ -1345,25 +1351,12 @@ async fn browser_oidc_applications() {
     );
 }
 
-#[tokio::test]
-#[ignore = "TLS fixture"]
-async fn oidc_c13() {
+async fn enrolled_totp_browser(f: &Fixture, user: &str) -> Browser {
     use bloc::config::Config;
     use chacha20poly1305::{
         XChaCha20Poly1305, XNonce,
         aead::{Aead, KeyInit, Payload},
     };
-    let (f, mut admin) = start("oidcmfa13").await;
-    let (client, _) = created(&mut admin).await;
-    let callback = "https://rp.example.test/callback";
-    let (status, _) = save(&mut admin, &client, "1", callback, true, "admin", true).await;
-    assert!(status.is_success() || status.is_redirection());
-    let hash = bloc::credentials::PasswordWorker::new()
-        .hash("a synthetic password".into())
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO bloc.realm_user(id,realm_id,email,created_at,updated_at) VALUES($1::text::uuid,$2::text::uuid,'alice@example.test',clock_timestamp(),clock_timestamp())").bind(USER).bind(REALM).execute(&f.admin).await.unwrap();
-    sqlx::query("INSERT INTO bloc.realm_user_credential(realm_id,user_id,password_hash,credential_version,password_changed_at) VALUES($1::text::uuid,$2::text::uuid,$3,1,clock_timestamp())").bind(REALM).bind(USER).bind(hash).execute(&f.admin).await.unwrap();
     let dir = std::env::temp_dir().join(format!(
         "bloc-oidc-mfa-{}-{}",
         std::process::id(),
@@ -1378,7 +1371,7 @@ async fn oidc_c13() {
     let storage = bloc::storage::Storage::connect(&f.url("runtime_user"), &f.ca)
         .await
         .unwrap();
-    let mut public = Browser::with_config(storage, config).await;
+    let public = Browser::with_config(storage, config).await;
     const KEY: &str = "77777777-7777-4777-8777-777777777777";
     const FACTOR: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     let installation: String =
@@ -1390,7 +1383,7 @@ async fn oidc_c13() {
     envelope.extend_from_slice(uuid::Uuid::parse_str(KEY).unwrap().as_bytes());
     envelope.extend_from_slice(&[5; 24]);
     let mut aad = envelope.clone();
-    for id in [&*installation, REALM, USER] {
+    for id in [&*installation, REALM, user] {
         aad.extend_from_slice(uuid::Uuid::parse_str(id).unwrap().as_bytes());
     }
     aad.push(1);
@@ -1408,10 +1401,29 @@ async fn oidc_c13() {
             )
             .unwrap(),
     );
-    sqlx::query("INSERT INTO bloc.realm_user_factor(id,realm_id,user_id,kind,label) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,'totp','Authenticator')").bind(FACTOR).bind(REALM).bind(USER).execute(&f.admin).await.unwrap();
-    sqlx::query("INSERT INTO bloc.mfa_encrypted_payload(id,realm_id,user_id,purpose,encryption_key_id,encrypted_payload) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,1,$4::text::uuid,$5)").bind(FACTOR).bind(REALM).bind(USER).bind(KEY).bind(envelope).execute(&f.admin).await.unwrap();
-    sqlx::query("INSERT INTO bloc.realm_totp_factor(factor_id,realm_id,user_id,last_accepted_step) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,12345)").bind(FACTOR).bind(REALM).bind(USER).execute(&f.admin).await.unwrap();
-    sqlx::query("INSERT INTO bloc.realm_user_mfa_state(realm_id,user_id) VALUES($1::text::uuid,$2::text::uuid) ON CONFLICT DO NOTHING").bind(REALM).bind(USER).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_factor(id,realm_id,user_id,kind,label) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,'totp','Authenticator')").bind(FACTOR).bind(REALM).bind(user).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.mfa_encrypted_payload(id,realm_id,user_id,purpose,encryption_key_id,encrypted_payload) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,1,$4::text::uuid,$5)").bind(FACTOR).bind(REALM).bind(user).bind(KEY).bind(envelope).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_totp_factor(factor_id,realm_id,user_id,last_accepted_step) VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,12345)").bind(FACTOR).bind(REALM).bind(user).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_mfa_state(realm_id,user_id) VALUES($1::text::uuid,$2::text::uuid) ON CONFLICT DO NOTHING").bind(REALM).bind(user).execute(&f.admin).await.unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    public
+}
+
+#[tokio::test]
+#[ignore = "TLS fixture"]
+async fn oidc_c13() {
+    let (f, mut admin) = start("oidcmfa13").await;
+    let (client, _) = created(&mut admin).await;
+    let callback = "https://rp.example.test/callback";
+    let (status, _) = save(&mut admin, &client, "1", callback, true, "admin", true).await;
+    assert!(status.is_success() || status.is_redirection());
+    let hash = bloc::credentials::PasswordWorker::new()
+        .hash("a synthetic password".into())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user(id,realm_id,email,created_at,updated_at) VALUES($1::text::uuid,$2::text::uuid,'alice@example.test',clock_timestamp(),clock_timestamp())").bind(USER).bind(REALM).execute(&f.admin).await.unwrap();
+    sqlx::query("INSERT INTO bloc.realm_user_credential(realm_id,user_id,password_hash,credential_version,password_changed_at) VALUES($1::text::uuid,$2::text::uuid,$3,1,clock_timestamp())").bind(REALM).bind(USER).bind(hash).execute(&f.admin).await.unwrap();
+    let mut public = enrolled_totp_browser(&f, USER).await;
     sqlx::query("UPDATE bloc.realm_authentication_settings SET mfa_mode='required' WHERE realm_id=$1::text::uuid").bind(REALM).execute(&f.admin).await.unwrap();
     let (status, html, headers) = public
         .request("GET", &authorization(&client, callback, "openid"), &[])
@@ -1552,7 +1564,6 @@ async fn oidc_c13() {
         .await
         .unwrap();
     assert_eq!(count, 1);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[tokio::test]
@@ -2956,6 +2967,12 @@ async fn oidc_c12() {
     .unwrap();
     assert_eq!(claims["auth_time"], old);
     sqlx::query("UPDATE bloc.realm_user_session SET password_verified_at=clock_timestamp()-interval '2 hours' WHERE session_digest=$1").bind(session.as_slice()).execute(&t.f.admin).await.unwrap();
+    // max_age now reads the typed primary proof, not only the session mirror.
+    sqlx::query("UPDATE bloc.realm_primary_proof SET observed_at=clock_timestamp()-interval '2 hours',password_verified_at=clock_timestamp()-interval '2 hours' WHERE id=(SELECT primary_proof_id FROM bloc.realm_user_session WHERE session_digest=$1)")
+        .bind(session.as_slice())
+        .execute(&t.f.admin)
+        .await
+        .unwrap();
     let (status, html, headers) = t.b.request("GET", &format!("{auth}&max_age=10"), &[]).await;
     assert!(status.is_redirection(), "{html}");
     assert_eq!(headers["location"], format!("/realms/{REALM}/login"));
@@ -4734,3 +4751,10 @@ async fn oidc_csp_scope() {
     assert!(csp.contains("form-action 'self';"));
     assert!(!csp.contains("attacker.example.test"));
 }
+
+include!("realm_oidc/broker.rs");
+include!("realm_oidc/broker_ownership.rs");
+
+include!("realm_oidc/broker_account.rs");
+
+include!("realm_oidc/broker_sessions.rs");

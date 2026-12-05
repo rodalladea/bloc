@@ -10,7 +10,9 @@ setup, sign-in, sessions, password change, operator recovery and administration
 home now use shared PostgreSQL. Production authentication approval remains blocked
 on full acceptance and MFA. Realm-user authentication and My Account are under
 acceptance testing. Realm OIDC sign-in and token issuance are under implementation
-and validation; external identity provider configuration and SAML are not implemented.
+and validation. Realm-scoped upstream provider configuration and browser returns are
+under validation. See [provider provisioning](docs/realm-oidc-broker-operations.md).
+SAML is planned.
 
 Administrator entry opens the last available realm in this browser, the sole
 realm, or the realm list. The workspace menu switches realms and exposes explicit
@@ -171,6 +173,24 @@ colliding with their fixed test ports. For focused directory iteration, add
 `--target realm_user_management`; `--proof directory_c01` selects one exact proof.
 Use `--cached-images` only when the pinned fixture images are already present and
 registry access is unavailable; the evidence still records their image IDs/digests.
+
+The broker Keycloak proof also needs the pinned reference client and the TLS
+certificate material used by the local proxy. Install its test-only Node
+dependencies with `npm ci --prefix tests/support/broker-reference`, then pass
+that directory's `node_modules` as `--reference-modules` together with
+`--tls-cert`, `--tls-key`, and its issuing `--tls-ca`. For example:
+
+```sh
+python3 tests/run_storage.py \
+  --target realm_oidc --proof broker_c34 --major 17 \
+  --output /tmp/bloc-broker-c34 \
+  --browser-python <playwright-python> --tls-spki <synthetic-SPKI-pin> \
+  --reference-modules tests/support/broker-reference/node_modules \
+  --tls-cert <proxy-leaf.crt> --tls-key <proxy-leaf.key> --tls-ca <proxy-ca.crt>
+```
+
+The client pins `openid-client` 6.9.1 and `jose` 6.2.18; it verifies a
+synthetic Keycloak realm through the local HTTPS proxy.
 
 To check both executable/schema upgrade directions, build the current binary and
 run `python3 tests/directory_binary_compatibility.py --legacy-binary <retained-pre-directory-binary> --current-binary target/debug/bloc --output <new-external-directory>`.

@@ -25,6 +25,10 @@ use request::{
 mod access;
 mod account;
 mod admin;
+mod broker;
+mod broker_account;
+mod broker_ownership;
+mod broker_recovery;
 mod mfa;
 mod oidc;
 mod recovery;
@@ -125,6 +129,9 @@ async fn handle(
     }
     let r = parts[1];
     let route = parts[2..].join("/");
+    if parts[2] == "broker" {
+        return broker::handle(app, request, r, &parts[3..], hx).await;
+    }
     if matches!(
         route.as_str(),
         ".well-known/openid-configuration" | "oidc/jwks"
@@ -145,6 +152,9 @@ async fn handle(
     {
         return oidc::interaction(app, request, r, interaction).await;
     }
+    if route == "account/linked-accounts" || route.starts_with("account/linked-accounts/") {
+        return broker_account::handle(app, request, r, &route, hx).await;
+    }
     let application_revoke = route
         .strip_prefix("account/applications/")
         .and_then(|s| s.strip_suffix("/revoke"))
@@ -158,6 +168,19 @@ async fn handle(
         || route.starts_with("account/security/")
         || route.starts_with("recover-mfa")
     {
+        let factor_callback = if request.method() == Method::GET
+            && let Some(bearer) = mfa::bearer(request.headers(), r)
+            && let Some(browser) =
+                sec::cookie(request.headers(), &cookie_name(r, Some("anonymous")))
+        {
+            app.storage
+                .broker_form_callback(r, None, Some(&bearer), &sec::digest(&browser))
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         let scoped_browser =
             if request.method() == Method::GET && (route == "mfa" || route.starts_with("mfa/")) {
                 sec::cookie(request.headers(), &cookie_name(r, Some("oidc")))
@@ -167,6 +190,10 @@ async fn handle(
             };
         let mut response = mfa::handle(app, request, r, &route, hx).await?;
         if response.status().is_success()
+            && let Some(callback) = factor_callback
+        {
+            oidc::attach_callback_origin(&mut response, &callback);
+        } else if response.status().is_success()
             && let Some(browser) = scoped_browser
             && let Ok(Some(callback)) = app.storage.oidc_browser_callback(r, &browser).await
         {
@@ -260,7 +287,32 @@ async fn handle(
             return Ok(nav(&format!("{}/login?expired=1", p.base), hx));
         }
     }
+    if route == "account/password" && p.account.credential.is_none() {
+        return Err(no_password());
+    }
     if route == "account" {
+        if let Some(s) = session.as_ref() {
+            let original =
+                sec::cookie(&h, &cookie_name(r, Some("anonymous"))).map(|b| sec::digest(&b));
+            if let Some((kind, target)) = app
+                .storage
+                .broker_session_continuation(r, s, original.as_ref())
+                .await
+                .map_err(|_| {
+                    Failure::new(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "Sign-in is temporarily unavailable.",
+                    )
+                })?
+            {
+                let path = match (kind.as_str(), target) {
+                    ("owner", Some(id)) => format!("{}/broker/continue/{id}", p.base),
+                    ("interaction", Some(id)) => format!("{}/oidc/interaction/{id}", p.base),
+                    _ => format!("{}/account/profile", p.base),
+                };
+                return Ok(nav(&path, hx));
+            }
+        }
         if let (Some(session), Some(browser)) = (
             session.as_ref(),
             sec::cookie(&h, &cookie_name(r, Some("oidc"))).map(|b| sec::digest(&b)),
@@ -379,3 +431,10 @@ async fn handle(
 }
 #[cfg(test)]
 mod tests;
+
+fn no_password() -> Failure {
+    Failure::new(
+        StatusCode::FORBIDDEN,
+        "This account signs in with an identity provider.",
+    )
+}

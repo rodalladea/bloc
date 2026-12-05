@@ -11,6 +11,7 @@ pub struct Config {
     pub abuse_key: [u8; 32],
     pub(crate) mfa_keyring: Option<crate::mfa::Keyring>,
     pub(crate) oidc_keyring: Option<crate::oidc_keys::Keyring>,
+    pub(crate) broker_bindings: crate::broker::Bindings,
     pub(crate) oidc_limits: [i32; 3],
 }
 fn file(name: &str, limit: usize) -> Result<Vec<u8>, Error> {
@@ -53,6 +54,7 @@ impl Config {
             abuse_key,
             mfa_keyring: None,
             oidc_keyring: None,
+            broker_bindings: Default::default(),
             oidc_limits: [20, 10, 30],
         })
     }
@@ -74,6 +76,12 @@ impl Config {
         self.mfa_keyring = Some(crate::mfa::Keyring::load(path).map_err(|_| Error::Configuration)?);
         Ok(self)
     }
+    /// Load outbound realm provider trust and registration-scoped client credentials.
+    pub fn with_broker_bindings(mut self, path: &std::path::Path) -> Result<Self, Error> {
+        self.broker_bindings =
+            crate::broker::Bindings::load(path).map_err(|_| Error::Configuration)?;
+        Ok(self)
+    }
     pub fn environment() -> Result<(Self, Storage), Error> {
         let origin = env::var("BLOC_CANONICAL_ORIGIN").map_err(|_| Error::Configuration)?;
         let proxies = env::var("BLOC_TRUSTED_PROXY_CIDRS").map_err(|_| Error::Configuration)?;
@@ -88,6 +96,9 @@ impl Config {
         )?;
         if let Some(path) = env::var_os("BLOC_OIDC_KEYRING_FILE") {
             config = config.with_oidc_keyring(&PathBuf::from(path))?;
+        }
+        if let Some(path) = env::var_os("BLOC_BROKER_BINDINGS_FILE") {
+            config = config.with_broker_bindings(&PathBuf::from(path))?;
         }
         Ok((config, Storage::lazy(url.trim(), &ca)?))
     }

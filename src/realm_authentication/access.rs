@@ -12,13 +12,50 @@ pub(super) async fn handle(
         flow.purpose,
         &flow.path,
     );
+    if flow.route == "login" && !flow.p.hidden {
+        flow.p.broker_providers = app
+            .storage
+            .broker_providers(None, &flow.realm, None)
+            .await
+            .map_err(|_| {
+                Failure::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Sign-in is temporarily unavailable.",
+                )
+            })?;
+        if let Some(id) = flow
+            .query
+            .strip_prefix("interaction=")
+            .filter(|id| directory::uuid(id))
+        {
+            flow.p.broker_interaction = id.into();
+        }
+    }
     let operation = match flow.route.as_str() {
         "register" => "register",
         "login" => "login",
         _ if flow.route.ends_with("/exchange") => "exchange",
         _ => flow.purpose,
     };
-    submission::respond(app, flow, operation, hx).await
+    let origins: std::collections::BTreeSet<_> = flow
+        .p
+        .broker_providers
+        .iter()
+        .filter_map(|p| {
+            app.config
+                .broker_bindings
+                .authorization_origin(&flow.realm, p)
+        })
+        .collect();
+    let mut response = submission::respond(app, flow, operation, hx).await?;
+    if !origins.is_empty()
+        && (response.status().is_success() || response.status() == StatusCode::UNPROCESSABLE_ENTITY)
+    {
+        response.extensions_mut().insert(crate::OidcFormOrigin(
+            origins.into_iter().collect::<Vec<_>>().join(" "),
+        ));
+    }
+    Ok(response)
 }
 fn populate(p: &mut Page, policy: &Policy, form: &Form, query: &str, purpose: &str, path: &str) {
     match p.state {

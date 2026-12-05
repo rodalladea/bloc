@@ -78,8 +78,8 @@ pub(crate) struct Account {
     pub email: String,
     pub display: String,
     pub version: i64,
-    pub credential: i64,
-    pub phc: String,
+    pub credential: Option<i64>,
+    pub phc: Option<String>,
 }
 pub(crate) struct Credential {
     pub user: String,
@@ -357,14 +357,14 @@ impl Storage {
         .await
         .map_err(error)
     }
-    pub(crate) async fn realm_has_credential(
+    pub(crate) async fn realm_access_method(
         &self,
         r: &str,
         u: &str,
         s: &[u8; 32],
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<String>, Error> {
         self.realm_ready().await?;
-        sqlx::query_scalar("SELECT bloc.realm_has_credential($1::text::uuid,$2::text::uuid,$3)")
+        sqlx::query_scalar("SELECT bloc.realm_access_method($1::text::uuid,$2::text::uuid,$3)")
             .bind(r)
             .bind(u)
             .bind(s.as_slice())
