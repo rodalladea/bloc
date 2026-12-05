@@ -351,7 +351,7 @@ dependencies = [
 
 [[package]]
 name = "bloc"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "argon2 0.6.0",
  "askama",
