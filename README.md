@@ -5,13 +5,13 @@ Open-source identity and access management, built with Rust and HTMX.
 bloc aims to provide centralized login, configurable identity providers, OpenID
 Connect, OAuth authorization for third-party applications, and SAML federation.
 
-**Status: administrator access implemented for development and evaluation.** Server-rendered
+**Status: administrator access and OIDC evaluation flows are implemented.** Server-rendered
 setup, sign-in, sessions, password change, operator recovery and administration
-home now use shared PostgreSQL. Production authentication approval remains blocked
-on full acceptance and MFA. Realm-user authentication and My Account are under
-acceptance testing. Realm OIDC sign-in and token issuance are under implementation
-and validation. Realm-scoped upstream provider configuration and browser returns are
-under validation. See [provider provisioning](docs/realm-oidc-broker-operations.md).
+home use shared PostgreSQL. Realm-user authentication, My Account, and factors
+remain under acceptance testing. Realm-scoped upstream OIDC sign-in, linked-account
+management, and supervised recovery are implemented; maintainer review of Keycloak
+interoperability remains required before pilot enablement. Production authentication
+approval remains pending. See [provider provisioning](docs/realm-oidc-broker-operations.md).
 SAML is planned.
 
 Administrator entry opens the last available realm in this browser, the sole
