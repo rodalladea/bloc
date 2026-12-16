@@ -5,7 +5,7 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
-## 0.10.0 - 2026-12-05
+## 0.10.0 - 2026-12-15
 
 ### Added
 
@@ -15,6 +15,10 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ### Changed
 
+- During upgrade, users with pending MFA challenges or temporary recovery forms
+  and links must restart sign-in or recovery. The migration reports separate
+  counts for each closed category in a PostgreSQL `NOTICE`. Save the migration
+  output with the upgrade record.
 - Update chart metadata to describe per-application OIDC evaluation and realm
   OIDC brokering accurately.
 
