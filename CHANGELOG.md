@@ -5,11 +5,28 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-15
+
 ### Added
 
 - Add realm-scoped upstream OIDC sign-in, protected linked-account changes, and
   supervised recovery for broker-only accounts. Pilot enablement still requires
   separate maintainer review of Keycloak interoperability.
+
+### Changed
+
+- During upgrade, users with pending MFA challenges or temporary recovery forms
+  and links must restart sign-in or recovery. The migration reports separate
+  counts for each closed category in a PostgreSQL `NOTICE`. Save the migration
+  output with the upgrade record.
+- Update chart metadata to describe per-application OIDC evaluation and realm
+  OIDC brokering accurately.
+
+### Security
+
+- Update `serde_json` to 1.0.157 and `p521` to 0.14.1 to address security
+  advisories. Upgrade the WebAuthn dependency chain to `rsa` 0.10.0 and
+  remove the previous audit exception.
 
 ## 0.9.0 - 2026-12-03
 

@@ -96,13 +96,11 @@ handling. Accepting backup flags or signed zero counters does not prove physical
 cloud synchronization. Touch-only keys unable to meet user verification are
 outside the supported profile.
 
-The maintainer approved a scoped audit exception on 2026-11-08 for
-[RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html).
-The inspected `webauthn-rs 0.6.2` / `crypto-glue 0.2.2` / `rsa 0.10.0-rc.19`
-path verifies public signatures and does not perform the affected private-key
-operations. The auditor ignores the single advisory ID; it cannot restrict the
-exception by call site. Re-review any change to the dependency chain or RSA use,
-and remove the exception when a fixed version is available. See the
+The WebAuthn dependency chain now uses `webauthn-rs 0.6.2`, `crypto-glue 0.2.3`
+and `rsa 0.10.0`. The upgrade to `rsa 0.10.0` retires the audit exception for
+[RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html)
+approved on 2026-11-08. Review changes to the dependency chain or RSA use.
+For the earlier public signature verification assessment, see the
 [dependency review](https://drive.catap.io/s/24c13732f9478655a99ae9cd3eac7dcbdf7ece27d9edd394?file=6831e2c878e121922e03dbf8e8f2eda2220ac66a4364369b)
 at `projects/bloc/.checks/realm-mfa-dependency-review.md`.
 
