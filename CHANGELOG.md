@@ -22,6 +22,12 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 - Update chart metadata to describe per-application OIDC evaluation and realm
   OIDC brokering accurately.
 
+### Security
+
+- Update `serde_json` to 1.0.157 and `p521` to 0.14.1 to address security
+  advisories. Upgrade the WebAuthn dependency chain to `rsa` 0.10.0 and
+  remove the previous audit exception.
+
 ## 0.9.0 - 2026-12-03
 
 ### Changed
