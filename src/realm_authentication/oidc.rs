@@ -117,7 +117,7 @@ pub(super) async fn authorize(
     realm: &str,
 ) -> Result<Response, Failure> {
     let source = source(app, &request)?;
-    if request.method() != Method::GET {
+    if !matches!(*request.method(), Method::GET | Method::POST) {
         return Err(Failure::new(
             StatusCode::METHOD_NOT_ALLOWED,
             "Use the application to sign in.",
@@ -150,9 +150,28 @@ pub(super) async fn authorize(
             retry: Some(admission),
         });
     }
-    let query = request.uri().query().unwrap_or("");
-    let fields = sec::form_fields(query.as_bytes())
-        .map_err(|_| Failure::new(StatusCode::BAD_REQUEST, "The sign-in request is invalid."))?;
+    // Cross-site initiation is allowed. Only the subsequent, browser-bound
+    // decision uses the same-origin and CSRF checks in post().
+    let (parts, body) = request.into_parts();
+    let invalid = || Failure::new(StatusCode::BAD_REQUEST, "The sign-in request is invalid.");
+    let fields = if parts.method == Method::POST {
+        let form = sec::one(&parts.headers, "content-type")
+            .and_then(|value| value.split(';').next())
+            .is_some_and(|mime| {
+                mime.trim()
+                    .eq_ignore_ascii_case("application/x-www-form-urlencoded")
+            });
+        if !form || parts.uri.query().is_some_and(|query| !query.is_empty()) {
+            return Err(invalid());
+        }
+        let bytes = axum::body::to_bytes(body, 16_384)
+            .await
+            .map_err(|_| invalid())?;
+        sec::form_fields(&bytes)
+    } else {
+        sec::form_fields(parts.uri.query().unwrap_or_default().as_bytes())
+    }
+    .map_err(|_| invalid())?;
     let client = fields.get("client_id").map(String::as_str).unwrap_or("");
     let callback = fields.get("redirect_uri").map(String::as_str).unwrap_or("");
     if !directory::uuid(client) {
@@ -196,8 +215,7 @@ pub(super) async fn authorize(
     {
         return protocol_error(app, realm, callback, "invalid_request", fields.get("state"));
     }
-    let session =
-        sec::cookie(request.headers(), &cookie_name(realm, None)).map(|s| sec::digest(&s));
+    let session = sec::cookie(&parts.headers, &cookie_name(realm, None)).map(|s| sec::digest(&s));
     let reuse_allowed = if let Some(max_age) = fields.get("max_age") {
         let max_age: u32 = max_age
             .parse()
@@ -222,8 +240,6 @@ pub(super) async fn authorize(
         true
     };
     if fields.get("prompt").map(String::as_str) == Some("none") {
-        let session =
-            sec::cookie(request.headers(), &cookie_name(realm, None)).map(|s| sec::digest(&s));
         let requested: Vec<String> = items.iter().map(|scope| (*scope).to_owned()).collect();
         let status = app
             .storage
@@ -253,8 +269,7 @@ pub(super) async fn authorize(
             fields.get("prompt").map(String::as_str),
             None | Some("none")
         )
-        && let Some(session) =
-            sec::cookie(request.headers(), &cookie_name(realm, None)).map(|s| sec::digest(&s))
+        && let Some(session) = session
     {
         let requested: Vec<String> = items.iter().map(|scope| (*scope).to_owned()).collect();
         let code = sec::encode(&sec::random().map_err(|_| {
@@ -306,8 +321,6 @@ pub(super) async fn authorize(
         }
     }
     if fields.get("prompt").map(String::as_str) != Some("none") {
-        let session =
-            sec::cookie(request.headers(), &cookie_name(realm, None)).map(|s| sec::digest(&s));
         let requested: Vec<String> = items.iter().map(|scope| (*scope).to_owned()).collect();
         let status = app
             .storage
@@ -417,11 +430,10 @@ pub(super) async fn authorize(
             fields.get("prompt").map(String::as_str),
             None | Some("consent")
         )
-        && let Some(session) =
-            sec::cookie(request.headers(), &cookie_name(realm, None)).map(|s| sec::digest(&s))
+        && let Some(session) = session
     {
         let browser_name = cookie_name(realm, Some("oidc"));
-        let browser_value = match sec::cookie(request.headers(), &browser_name) {
+        let browser_value = match sec::cookie(&parts.headers, &browser_name) {
             Some(value) => value,
             None => sec::encode(&sec::random().map_err(|_| {
                 Failure::new(
