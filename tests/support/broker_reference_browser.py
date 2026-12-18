@@ -25,12 +25,18 @@ SECRET = os.environ["BLOC_TEST_SECRET"]
 
 
 class ReferenceApplication:
-    def __init__(self):
+    def __init__(self, origin=RP, client=CLIENT, secret=SECRET, prompt="consent"):
+        self.origin = origin
+        self.client = client
+        self.states = set()
+        self.denied = 0
+        self.held = []
+        self.hold = False
         self.proofs = []
         self.error = None
         self.node = subprocess.Popen(
             ["node", str(Path(__file__).with_name("oidc_designated_client.mjs"))],
-            env=os.environ | {"BLOC_REFERENCE_ISSUER": ISSUER}, stdin=subprocess.PIPE,
+            env=os.environ | {"BLOC_REFERENCE_ISSUER": ISSUER, "BLOC_REFERENCE_CALLBACK": origin + "/callback"}, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
         app = self
 
@@ -42,13 +48,27 @@ class ReferenceApplication:
                 path = urlsplit(self.path)
                 try:
                     if path.path == "/start":
-                        request = app.call({"operation": "start", "client": CLIENT, "secret": SECRET, "prompt": "consent"})
+                        request = app.call({"operation": "start", "client": client, "secret": secret, "prompt": prompt})
+                        app.states.add(parse_qs(urlsplit(request["url"]).query)["state"][0])
                         self.send_response(302)
                         self.send_header("Location", request["url"])
                     elif path.path == "/callback":
                         if parse_qs(path.query).get("iss") != [ISSUER]:
                             raise ValueError("issuer")
-                        app.proofs.append(app.call({"operation": "finish", "url": RP + self.path}))
+                        params = parse_qs(path.query)
+                        if len(params.get("state", [])) != 1:
+                            raise ValueError("state")
+                        app.states.remove(params["state"][0])
+                        if params.get("error") == ["access_denied"] and "code" not in params:
+                            app.denied += 1
+                            heading = b"Application access denied"
+                        elif app.hold:
+                            assert len(params["code"]) == 1
+                            app.held.append(origin + self.path)
+                            heading = b"Exchange pending"
+                        else:
+                            app.proofs.append(app.call({"operation": "finish", "url": origin + self.path}))
+                            heading = b"Application sign-in complete"
                         self.send_response(200)
                         self.send_header("Content-Type", "text/html")
                     else:
@@ -56,12 +76,12 @@ class ReferenceApplication:
                         return
                     self.end_headers()
                     if path.path == "/callback":
-                        self.wfile.write(b"<h1>Application sign-in complete</h1>")
+                        self.wfile.write(b"<h1>" + heading + b"</h1>")
                 except Exception as error:
                     app.error = app.error or type(error).__name__
                     self.send_error(502, "Reference application refused the return")
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 4444), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", urlsplit(origin).port), Handler)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(os.environ["BLOC_TEST_TLS_CERT"], os.environ["BLOC_TEST_TLS_KEY"])
         self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)

@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 parser=argparse.ArgumentParser()
 parser.add_argument('--backends',required=True,help='comma-separated loopback ports')
+parser.add_argument('--interop-control',type=Path,help='Private fixture directory for replica selection and paused browser returns')
 parser.add_argument('--port',type=int,default=0)
 parser.add_argument('--cert',required=True)
 parser.add_argument('--key',required=True)
@@ -22,6 +23,16 @@ class Proxy(BaseHTTPRequestHandler):
   with lock:
    port=ports[state['next']%len(ports)]
    state['next']+=1
+  if args.interop_control:
+   path=urlsplit(self.path).path
+   # Route admin writes and an explicit replay to replica one.
+   port=ports[0] if path.startswith('/admin') or (args.interop_control/'replay').exists() else ports[1]
+   if '/broker/' in path and path.endswith('/callback') and (args.interop_control/'hold').exists():
+    self.send_response(200)
+    self.send_header('Content-Length','0')
+    self.send_header('Cache-Control','no-store')
+    self.end_headers()
+    return
   connection=http.client.HTTPConnection('127.0.0.1',port,timeout=10)
   length=int(self.headers.get('Content-Length','0'))
   finish=re.fullmatch(r"/realms/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(?:account/security/webauthn/register|mfa/webauthn)/finish",urlsplit(self.path).path,re.I)
@@ -39,6 +50,8 @@ class Proxy(BaseHTTPRequestHandler):
    response=connection.getresponse()
    output=response.read()
    self.send_response(response.status)
+   if args.interop_control:
+    self.send_header('X-Fixture-Replica',str(ports.index(port)+1))
    for key,value in response.getheaders():
     if key.lower() not in ('connection','content-length','transfer-encoding'):
      self.send_header(key,value)

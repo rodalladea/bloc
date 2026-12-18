@@ -2275,6 +2275,26 @@ async fn oidc_c30() {
         assert_eq!(status, 200, "{body}");
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(info["sub"], claims["sub"]);
+        let path = format!("/realms/{REALM}/oidc/userinfo");
+        let (status, posted, _) =
+            t.b.request_headers(
+                "POST",
+                &path,
+                &[],
+                &[("authorization", &format!("Bearer {token}"))],
+            )
+            .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&posted).unwrap(),
+            info
+        );
+        let (status, rejected, _) = t.b.request("POST", &path, &[("access_token", token)]).await;
+        assert_eq!(status, 401);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&rejected).unwrap()["error"],
+            "invalid_token"
+        );
         if scope == "openid" {
             assert!(info.get("name").is_none());
             assert!(info.get("email").is_none());
@@ -2296,6 +2316,32 @@ async fn oidc_c30() {
             let info: serde_json::Value = serde_json::from_str(&body).unwrap();
             assert!(info.get("name").is_none());
         }
+        // A code request without a nonce still requires the exact S256 verifier.
+        use sha2::{Digest, Sha256};
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(t.verifier.as_bytes()));
+        let request = authorization(&t.client, &t.callback, scope)
+            .replace("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ", &challenge);
+        let (status, _, headers) = authorization_entry(&mut t.b, "POST", &request).await;
+        assert_eq!(status, 303);
+        let callback = url::Url::parse(headers["location"].to_str().unwrap()).unwrap();
+        t.code = callback
+            .query_pairs()
+            .find(|(name, _)| name == "code")
+            .unwrap()
+            .1
+            .into_owned();
+        let (status, body) = exchange_fixture(&mut t).await;
+        assert_eq!(status, 200);
+        let issued: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let id = issued["id_token"].as_str().unwrap();
+        let no_nonce: serde_json::Value = serde_json::from_slice(
+            &URL_SAFE_NO_PAD
+                .decode(id.split('.').nth(1).unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(no_nonce.get("nonce").is_none());
+        assert_eq!(no_nonce["sub"], info["sub"]);
         let _ = std::fs::remove_dir_all(t.dir);
     }
 }
@@ -4717,6 +4763,15 @@ async fn browser_oidc_reference() {
     assert_eq!(rp["old_sub"], rp["restore_sub"]);
 }
 
+// C35 and C38 inspect the same live journey when batched in one test process.
+// An exact invocation always starts its own browser, database and services.
+async fn rollover_journey() -> &'static serde_json::Value {
+    static JOURNEY: tokio::sync::OnceCell<serde_json::Value> = tokio::sync::OnceCell::const_new();
+    JOURNEY
+        .get_or_init(|| reference_browser_proof("oidcrolloverbrowser"))
+        .await
+}
+
 #[tokio::test]
 #[ignore = "warm reference client, TLS proxy and browser"]
 async fn oidc_c35() {
@@ -4731,7 +4786,7 @@ async fn oidc_c35() {
     assert!(overlap.before_retirement.contains("first"));
     assert!(!overlap.after_retirement.contains("first"));
     assert!(overlap.after_retirement.contains("next"));
-    let rp = reference_browser_proof("oidcc35browser").await;
+    let rp = rollover_journey().await;
     assert_eq!(rp["old_kid"], "first");
     assert_eq!(rp["new_kid"], "next");
     assert_eq!(rp["old_signature_verified"], true);
@@ -4739,17 +4794,41 @@ async fn oidc_c35() {
     assert_eq!(rp["old_sub"], rp["new_sub"]);
 }
 
+// The live component only. Full C38 also requires official acceptance and maintainer review.
+#[tokio::test]
+#[ignore = "live realm MFA, separate-origin RP, TLS, guarded rollover and restore"]
+async fn oidc_c38() {
+    let rp = rollover_journey().await;
+    assert_eq!(rp["notices_acknowledged"], 2);
+    assert_eq!(rp["both_approvals"], true);
+    assert_eq!(rp["old_signature_verified"], true);
+    assert_eq!(rp["new_signature_verified"], true);
+    assert_eq!(rp["old_kid"], "first");
+    assert_eq!(rp["new_kid"], "next");
+    assert_eq!(rp["fenced_status"], 503);
+    assert_eq!(rp["restored_issuer"], true);
+    assert!(rp["old_sub"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(rp["old_sub"], rp["new_sub"]);
+    assert_eq!(rp["old_sub"], rp["restore_sub"]);
+}
+
 #[tokio::test]
 #[ignore = "external OpenID Foundation conformance-suite and TLS fixture"]
 async fn oidc_oidf_provider_plan() {
     let mut t = token_fixture("oidcoidfsuite", "openid").await;
     let callback = "https://suite.example.test:18443/test/a/bloc/callback";
-    let (status, html) = register(&mut t.b, callback).await;
-    assert_eq!(status, 200, "{html}");
-    let client = value(&html, "client-id").to_owned();
-    let secret = value(&html, "client-secret").to_owned();
-    let (status, html) = save(&mut t.b, &client, "1", callback, true, "admin", true).await;
-    assert_eq!(status, 303, "{html}");
+    let mut registrations = Vec::new();
+    // Keep both Basic roles distinct. The third is a negative control:
+    // this issuer does not support credentials in the token request body.
+    for _ in 0..3 {
+        let (status, html) = register(&mut t.b, callback).await;
+        assert_eq!(status, 200);
+        let client = value(&html, "client-id").to_owned();
+        let secret = value(&html, "client-secret").to_owned();
+        let (status, _) = save(&mut t.b, &client, "1", callback, true, "admin", true).await;
+        assert_eq!(status, 303);
+        registrations.push((client, secret));
+    }
     let services = service_fixture::services_with_oidc(
         &t.f,
         service_fixture::Logs::Discard,
@@ -4761,21 +4840,23 @@ async fn oidc_oidf_provider_plan() {
         std::process::Command::new("python3")
             .arg(script)
             .env("BLOC_TEST_REALM", REALM)
-            .env("BLOC_TEST_CLIENT", client)
-            .env("BLOC_TEST_SECRET", secret)
+            .env("BLOC_TEST_CLIENT", &registrations[0].0)
+            .env("BLOC_TEST_SECRET", &registrations[0].1)
+            .env("BLOC_TEST_CLIENT2", &registrations[1].0)
+            .env("BLOC_TEST_SECRET2", &registrations[1].1)
+            .env("BLOC_TEST_BODY_CLIENT", &registrations[2].0)
+            .env("BLOC_TEST_BODY_SECRET", &registrations[2].1)
             .output()
             .unwrap()
     })
     .await
     .unwrap();
-    assert!(
-        output.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
     drop(services);
     let _ = std::fs::remove_dir_all(t.dir);
+    assert!(
+        output.status.success(),
+        "Official plan did not pass. Review the redacted module record."
+    );
 }
 
 #[tokio::test]
@@ -4820,3 +4901,4 @@ include!("realm_oidc/broker_account.rs");
 include!("realm_oidc/broker_sessions.rs");
 
 include!("realm_oidc/authorization_form.rs");
+include!("realm_oidc/interoperability.rs");

@@ -28,10 +28,15 @@ DIRECTORY_BROWSER_TESTS = tuple("directory_screen_"+s for s in ("t1","t2","t3","
 OIDC_TESTS = tuple(f"oidc_c{i:02}" for i in range(1, 12)) + ("oidc_c12", "oidc_c13", "oidc_c14", "oidc_csp_scope", "oidc_c15", "oidc_c16", "oidc_c17", "oidc_c18", "oidc_c19", "oidc_c20", "oidc_c21", "oidc_c22", "oidc_c23", "oidc_c24", "oidc_c25_approval_forms", "oidc_c25", "oidc_c26", "oidc_c27", "oidc_c28", "oidc_c29", "oidc_c30", "oidc_c31", "oidc_c32", "oidc_c33", "oidc_operator_keyproof", "oidc_operator_compromise", "oidc_c34", "oidc_overlap_partial", "oidc_c36_fence_partial", "oidc_c36", "oidc_c37_audit_partial", "oidc_c37", "oidc_c39", "oidc_c40", "oidc_c41", "oidc_c42", "oidc_limit_instances", "oidc_authorize_shared_admission", "oidc_login_continuation", "oidc_login_expiry", "oidc_prompt_login_fresh")
 BROKER_RETURN_TESTS = tuple(f"broker_c{i:02}" for i in range(1, 20))
 OIDC_TESTS += ("oidc_form_equivalence", "oidc_form_rejection", "oidc_form_interaction", "oidc_form_freshness")
+ISSUER_TESTS = tuple(f"oidc_c{i:02}" for i in range(1, 44)) + (
+    "oidc_c43_processes", "oidc_form_equivalence", "oidc_form_rejection", "oidc_form_interaction",
+    "oidc_form_freshness", "oidc_authorize_shared_admission", "oidc_prompt_login_fresh",
+)
 OIDC_TESTS += BROKER_RETURN_TESTS + ("broker_upgrade_report",)
 OIDC_TESTS += tuple(f"broker_c{i:02}" for i in (*range(20,34),35,36,37,38,39,40,41,42))
-OIDC_BROWSER_TESTS = ("browser_oidc_applications", "browser_oidc_reference", "oidc_c35", "broker_c34")
-OIDC_EXTERNAL_TESTS = ("oidc_oidf_provider_plan", "oidc_c43_processes", "oidc_c43")
+OIDC_BROWSER_TESTS = ("browser_oidc_applications", "browser_oidc_reference", "oidc_c35", "oidc_c38", "broker_c34")
+INTEROP_BROWSER_TESTS = ("browser_oidc_two_clients", "browser_oidc_provider_cutoff")
+OIDC_EXTERNAL_TESTS = INTEROP_BROWSER_TESTS + ("oidc_oidf_provider_plan", "oidc_c43_processes", "oidc_c43")
 
 ADMIN_TESTS = (
     "throttled_post_forms_remain_usable", "throttled_form_issuance_requires_reload", "admission_full_contract", "admission_http_retry_capacity", "authority_http_matrix", "streaming_form_bounds",
@@ -126,7 +131,10 @@ def main():
     parser.add_argument("--mfa-recovery",action="store_true",help="Batch exact factor recovery proofs")
     parser.add_argument("--mfa-security",action="store_true",help="Batch exact MFA lifecycle and security bounds proofs")
     parser.add_argument("--broker-returns", action="store_true", help="Run the 19 registration and browser-return proofs together")
+    parser.add_argument("--oidc-issuer", action="store_true", help="Run issuer C01–43 and authorization controls, including real browser proofs")
     args = parser.parse_args()
+    if args.oidc_issuer and (args.target != "realm_oidc" or args.proof or args.broker_returns or not args.browser_python):
+        parser.error("--oidc-issuer requires --target realm_oidc and --browser-python without other selections")
     if args.broker_returns and (args.target != "realm_oidc" or args.proof):
         parser.error("--broker-returns requires --target realm_oidc without --proof")
     security_tests=("realm_mfa_c47", "realm_mfa_admission_contract", "realm_mfa_security_contract")
@@ -147,7 +155,7 @@ def main():
         parser.error("--browser-python and --tls-spki are required together")
     if args.proof and not args.target:
         parser.error("--proof requires --target")
-    if args.proof in REALM_AUTH_BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + OIDC_BROWSER_TESTS and not args.browser_python:
+    if args.proof in REALM_AUTH_BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + OIDC_BROWSER_TESTS + INTEROP_BROWSER_TESTS and not args.browser_python:
         parser.error("this proof requires --browser-python and --tls-spki")
     needs_broker_browser = args.proof == "broker_c34" or (
         args.target == "realm_oidc" and args.browser_python and not args.broker_returns
@@ -159,16 +167,16 @@ def main():
             else None
         )
         if reference_modules is None:
-            parser.error("broker_c34 requires --reference-modules or BLOC_REFERENCE_MODULES")
+            parser.error("the reference browser requires --reference-modules or BLOC_REFERENCE_MODULES")
         for package, expected in (("openid-client", "6.9.1"), ("jose", "6.2.18")):
             manifest = reference_modules / package / "package.json"
             if not manifest.is_file() or json.loads(manifest.read_text()).get("version") != expected:
-                parser.error(f"broker_c34 requires {package} {expected} in --reference-modules")
+                parser.error(f"the reference browser requires {package} {expected} in --reference-modules")
         for option, variable, flag in ((args.tls_cert, "BLOC_TEST_TLS_CERT", "--tls-cert"),
                                        (args.tls_key, "BLOC_TEST_TLS_KEY", "--tls-key"),
                                        (args.tls_ca, "BLOC_TEST_TLS_CA", "--tls-ca")):
             if option is None and not os.environ.get(variable):
-                parser.error(f"broker_c34 requires {flag} or {variable}")
+                parser.error(f"the reference browser requires {flag} or {variable}")
     args.output.mkdir(parents=True, exist_ok=False)
     legacy = None
     if args.target in (None, "realm_authentication") and args.proof in (None, "realm_auth_upgrade_roles") and not args.mfa_operations and not args.mfa_webauthn and not args.mfa_account and not args.mfa_policy and not args.mfa_recovery and not args.mfa_security:
@@ -193,7 +201,7 @@ def main():
                 fixtures.certificate(directory, "matching", "127.0.0.1")
                 fixtures.certificate(directory, "wrong-name", "127.0.0.2")
                 broker_origin = None
-                if args.target in (None, "realm_oidc") and (not args.proof or args.proof.startswith("broker_c")):
+                if not args.oidc_issuer and args.target in (None, "realm_oidc") and (not args.proof or args.proof.startswith("broker_c")):
                     broker_origin = services.enter_context(broker_upstream.provider(directory))
                 ports = [fixtures.start_fixture(identity["Id"], directory, name, containers)
                          for name in ("matching", "wrong-name", "plain")]
@@ -213,7 +221,10 @@ def main():
                                          (args.tls_ca, "BLOC_TEST_TLS_CA")):
                     if option:
                         environment[variable] = str(option.resolve())
-                if args.proof == "broker_c34" or (args.target in (None, "realm_oidc") and args.browser_python and not args.proof and not args.broker_returns):
+                if args.proof in INTEROP_BROWSER_TESTS:
+                    environment.update(services.enter_context(broker_keycloak.browser_environment(
+                        directory, interop=True, cutoff=args.proof == "browser_oidc_provider_cutoff")))
+                elif args.proof == "broker_c34" or (args.target in (None, "realm_oidc") and args.browser_python and not args.proof and not args.broker_returns and not args.oidc_issuer):
                     environment.update(services.enter_context(broker_keycloak.browser_environment(directory)))
                 if broker_origin:
                     environment["BLOC_BROKER_FIXTURE_ORIGIN"] = broker_origin
@@ -225,12 +236,14 @@ def main():
                     environment |= {"BLOC_BROWSER_PYTHON": args.browser_python, "BLOC_TEST_SPKI": args.tls_spki, "BLOC_DIRECTORY_BROWSER_EVIDENCE":str(args.output / f"browser-{major}")}
                 selection = ["--skip", "realm_mfa_browser_reference_code", "--skip", "native_service_capacity", "--skip", "realm_auth_native_capacity", "--skip", "realm_mfa_native_capacity", "--skip", "oidc_c43_worker"]
                 for proof in OIDC_EXTERNAL_TESTS:
-                    if args.proof != proof:
+                    if args.proof != proof and not (args.oidc_issuer and proof in ISSUER_TESTS):
                         selection += ["--skip", proof]
                 if not args.browser_python:
-                    selection += ["--skip", "browser_", "--skip", "oidc_c35", "--skip", "directory_screen_"]
+                    selection += ["--skip", "browser_", "--skip", "oidc_c35", "--skip", "oidc_c38", "--skip", "directory_screen_"]
                     for proof in REALM_AUTH_BROWSER_TESTS:
                         selection += ["--skip", proof]
+                if args.oidc_issuer:
+                    selection += ["--exact", *ISSUER_TESTS]
                 if args.broker_returns:
                     selection += ["--exact", *BROKER_RETURN_TESTS]
                 targets = ["--test", args.target] if args.target else ["--lib", "--test", "setup_storage", "--test", "operator", "--test", "storage_tls", "--test", "administrator_access", "--test", "administrator_operations", "--test", "realm_user_management", "--test", "realm_authentication", "--test", "realm_oidc"]
@@ -246,9 +259,9 @@ def main():
                                 "repo_digests": identity.get("RepoDigests"), "exit_code": run.returncode})
                 (args.output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
                 run.check_returncode()
-                inventory = BROKER_RETURN_TESTS if args.broker_returns else security_tests if args.mfa_security else recovery_tests if args.mfa_recovery else MFA_POLICY_TESTS if args.mfa_policy else tuple(f"realm_mfa_c{i:02}" for i in range(49,59)) if args.mfa_account else tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) if args.mfa_webauthn else tuple(t for t in REALM_AUTH_TESTS if t.startswith("realm_mfa_")) if args.mfa_operations else (args.proof,) if args.proof else (REALM_AUTH_TESTS if args.target == "realm_authentication" else OIDC_TESTS if args.target == "realm_oidc" else DIRECTORY_TESTS) if args.target else TESTS + ADMIN_TESTS + OPERATIONS_TESTS + WORKER_TESTS + DIRECTORY_TESTS + REALM_AUTH_TESTS + OIDC_TESTS
+                inventory = ISSUER_TESTS if args.oidc_issuer else BROKER_RETURN_TESTS if args.broker_returns else security_tests if args.mfa_security else recovery_tests if args.mfa_recovery else MFA_POLICY_TESTS if args.mfa_policy else tuple(f"realm_mfa_c{i:02}" for i in range(49,59)) if args.mfa_account else tuple(f"realm_mfa_c{i:02}" for i in range(28,36)) if args.mfa_webauthn else tuple(t for t in REALM_AUTH_TESTS if t.startswith("realm_mfa_")) if args.mfa_operations else (args.proof,) if args.proof else (REALM_AUTH_TESTS if args.target == "realm_authentication" else OIDC_TESTS if args.target == "realm_oidc" else DIRECTORY_TESTS) if args.target else TESTS + ADMIN_TESTS + OPERATIONS_TESTS + WORKER_TESTS + DIRECTORY_TESTS + REALM_AUTH_TESTS + OIDC_TESTS
                 browser_inventory = REALM_AUTH_BROWSER_TESTS if args.target == "realm_authentication" else OIDC_BROWSER_TESTS if args.target == "realm_oidc" else DIRECTORY_BROWSER_TESTS if args.target else BROWSER_TESTS + DIRECTORY_BROWSER_TESTS + REALM_AUTH_BROWSER_TESTS + OIDC_BROWSER_TESTS
-                for test in inventory + (() if args.broker_returns or args.proof or args.mfa_operations or args.mfa_webauthn or args.mfa_account or args.mfa_policy or args.mfa_recovery or args.mfa_security else browser_inventory if args.browser_python else ()):
+                for test in inventory + (() if args.oidc_issuer or args.broker_returns or args.proof or args.mfa_operations or args.mfa_webauthn or args.mfa_account or args.mfa_policy or args.mfa_recovery or args.mfa_security else browser_inventory if args.browser_python else ()):
                     if f"test {test} ... ok" not in run.stdout:
                         raise RuntimeError(f"named proof did not run: {test}")
         finally:

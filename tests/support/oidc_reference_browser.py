@@ -95,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if parsed.path == '/start':
                 mode = params['mode'][0]
-                client, secret = clients['admin' if mode in ('cancel','rotation','restore') else mode]
+                client, secret = clients['admin' if mode in ('cancel','rotation','restore','fenced') else mode]
                 request = {'operation':'start','client':client,'secret':secret}
                 if mode == 'cancel': request['prompt'] = 'login'
                 target = rpc(request)['url']
@@ -108,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
                 assert params['iss'][0] == issuer
                 if mode == 'cancel':
                     assert params['error'] == ['access_denied'] and 'code' not in params
+                elif mode == 'fenced':
+                    results[mode] = rpc({'operation':'refused_exchange','url':'https://rp.example.test:4444' + self.path})
+                    assert results[mode] == {'status':503, 'error':'temporarily_unavailable'}
                 else:
                     assert 'error' not in params
                     results[mode] = rpc({'operation':'finish','url':'https://rp.example.test:4444' + self.path})
@@ -198,8 +201,7 @@ try:
         # Recovery fences TOTP replay through the current step plus one.
         recovery_step = int(time.time()) // 30
         assert rpc({'operation':'old_access_status','client':clients['admin'][0]})['status'] == 401
-        operator('oidc','keys','reconcile','--realm-id',realm,'--expected-generation','3')
-        page.goto('https://rp.example.test:4444/start?mode=restore')
+        page.goto('https://rp.example.test:4444/start?mode=fenced')
         expect(page.locator('[name=email]')).to_be_visible()
         page.locator('[name=email]').fill('alice@example.test')
         page.locator('[name=password]').fill('a synthetic password')
@@ -208,9 +210,20 @@ try:
         while int(time.time()) // 30 <= recovery_step + 1:
             time.sleep(1)
         submit_totp(page)
+        expect(page.get_by_role('heading',name='Success fenced')).to_be_visible(timeout=15000)
+        operator('oidc','keys','reconcile','--realm-id',realm,'--expected-generation','3')
+        assert rpc({'operation':'old_access_status','client':clients['admin'][0]})['status'] == 401
+        page.goto('https://rp.example.test:4444/start?mode=restore')
         expect(page.get_by_role('heading',name='Success restore')).to_be_visible(timeout=15000)
         assert results['restore']['sub'] == results['admin']['sub'] and results['restore']['kid'] == 'next'
-        print('OIDC_OBSERVATION=' + json.dumps({'old_kid':previous['kid'],'new_kid':results['rotation']['kid'],'old_sub':previous['sub'],'new_sub':results['rotation']['sub'],'restore_sub':results['restore']['sub'],'old_signature_verified':previous['signature_verified'],'new_signature_verified':results['rotation']['signature_verified']}), flush=True)
+        # Deliver a synthetic incident notice over the private RP control pipe.
+        # Both clients discard their cached configuration. Only the restored
+        # admin-mode client established its latest session with the affected key.
+        operator('oidc', 'keys', 'compromise', '--realm-id', realm, '--expected-generation', '4')
+        for role, (client, _) in clients.items():
+            receipt = rpc({'operation':'compromise_notice', 'issuer':issuer, 'client':client, 'kid':'next'})
+            assert receipt == {'invalidated':True, 'affected':role == 'admin', 'active':role != 'admin'}
+        print('OIDC_OBSERVATION=' + json.dumps({'notices_acknowledged':len(clients),'fenced_status':results['fenced']['status'],'restored_issuer':results['restore']['iss']==issuer,'both_approvals':all(results[m]['signature_verified'] for m in ('admin','user')),'old_kid':previous['kid'],'new_kid':results['rotation']['kid'],'old_sub':previous['sub'],'new_sub':results['rotation']['sub'],'restore_sub':results['restore']['sub'],'old_signature_verified':previous['signature_verified'],'new_signature_verified':results['rotation']['signature_verified']}), flush=True)
         browser.close()
 finally:
     for child in replacement_services:
