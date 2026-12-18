@@ -6,6 +6,22 @@ by that issuer, and the display name people should see. Register the callback UR
 shown in settings at the provider. Drafts start disabled with **Existing accounts
 only**. The first enablement pins the issuer and client ID for that registration.
 
+## Evaluation and emergency disable
+
+v0.10.0 introduced brokering. Before enabling a pilot, the maintainer must
+observe both Keycloak identities and confirm offline disable in a running
+installation. The v0.11.0 browser fixtures exercise a new employee and an
+existing account that requires independent proof and explicit linking.
+
+If the upstream is offline, review and confirm **Disable provider** locally.
+A user with no alternative sign-in method may need supervised recovery.
+Check the second replica for refusal of pending callbacks, restricted MFA,
+sessions, unused codes and UserInfo access. A signed ID token can still
+verify until expiry. Coordinate application session review with each owner.
+After the provider recovers, re-enable it and require a new sign-in through
+the retained link. Independent password and other-provider sessions retain
+their own authority.
+
 ## Operator provisioning
 
 Supply `BLOC_BROKER_BINDINGS_FILE` as the path of a read-only operator-mounted

@@ -1,6 +1,6 @@
 # Realm OIDC identity brokering
 
-Status: agreed. The maintainer confirmed the product scope and accepted
+Implemented for evaluation in v0.10.0. The maintainer confirmed the product scope and accepted
 [ADR 0010](../adr/0010-realm-broker-primary-proof.md) on 2026-12-03.
 
 ## Agreement
@@ -34,11 +34,23 @@ proofs. Final acceptance also needs a maintainer review of both real Keycloak
 journeys and emergency disable.
 [projects/bloc/.checks/realm-oidc-identity-brokering.md](https://drive.catap.io/s/24c13732f9478655a99ae9cd3eac7dcbdf7ece27d9edd394?file=d4f2a8453828792ea5f5a4bb1ac321e87d164551a59d069b)
 
-| Scenario | Planned fixture proof in the realm_oidc target | Coverage |
+The [historical report at projects/bloc/.checks/realm-oidc-identity-brokering.verified.md](https://drive.catap.io/s/24c13732f9478655a99ae9cd3eac7dcbdf7ece27d9edd394?file=950e5965b16421def7cdd6b4234c0fc82d2bcaf280397159)
+covers 42 of 42 automated checks on PostgreSQL 17 and 18 at
+`743497a3117885cd485148646f4a439dbf9b067a`. Its verdict applies to that revision.
+
+| Scenario | Fixture proof in the realm_oidc target | Coverage |
 | --- | --- | --- |
-| broker-provider | broker_c01–broker_c09 | Pending verification |
-| broker-return | broker_c10–broker_c19 | Pending verification |
-| broker-ownership | broker_c20–broker_c27 | Pending verification |
-| broker-application | broker_c28–broker_c37 | Pending verification |
-| broker-linked-accounts | broker_c39–broker_c42 | Pending verification |
-| broker-supervised-recovery | broker_c38 | Pending verification |
+| broker-provider | broker_c01–broker_c09 | Verified at 743497a3 |
+| broker-return | broker_c10–broker_c19 | Verified at 743497a3 |
+| broker-ownership | broker_c20–broker_c27 | Verified at 743497a3 |
+| broker-application | broker_c28–broker_c37 | Verified at 743497a3 |
+| broker-linked-accounts | broker_c39–broker_c42 | Verified at 743497a3 |
+| broker-supervised-recovery | broker_c38 | Verified at 743497a3 |
+
+## v0.11.0 interoperability controls
+
+| Given | When | Then | Browser proof |
+| --- | --- | --- | --- |
+| Closed registration, first-login admission and required local MFA | A new employee signs in and an existing user proves ownership before linking | Only the new employee gets a new account. Matching email grants no access. Both applications verify their own code, state, tokens and UserInfo | `browser_oidc_two_clients` |
+| Two tabs with different callback hosts | A finishes with individual approval or refuses and B proceeds separately | B uses administrative approval. Subjects remain stable within each sector and differ between sectors. Invalid or replayed provider returns yield no new codes | `browser_oidc_two_clients` |
+| Live provider-derived authority and two serving replicas | An administrator disables an offline provider during exchange | Commit rechecks refuse issuance. An already issued bearer loses UserInfo access. Password and independent provider sessions survive. Re-enabling requires fresh authentication | `browser_oidc_provider_cutoff` |
