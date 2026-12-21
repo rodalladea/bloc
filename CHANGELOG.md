@@ -5,11 +5,21 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-21
+
 ### Added
 
-- The v0.11.0 interoperability candidate accepts OIDC authorization requests by
-  GET or form POST. Both require S256 PKCE and return query responses. The
-  issuer and broker remain evaluation only. The official Basic plan did not pass.
+- Accept OIDC authorization requests by GET or form POST. Both require S256
+  PKCE and return query responses.
+
+### Verification
+
+- Independent verification passed all 52 candidate criteria, including two
+  applications using Keycloak and provider disable across replicas on
+  PostgreSQL 17 and 18.
+- The OpenID Foundation Basic plan did not pass. The issuer and broker remain
+  available for evaluation. The maintainer's review of the running integration
+  is still pending before any pilot.
 
 ## 0.10.0 - 2026-12-15
 

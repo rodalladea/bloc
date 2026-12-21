@@ -20,13 +20,10 @@ requirements and open acceptance work.
 - **v0.10.0** added [upstream OIDC brokering](behaviors/realm-oidc-identity-brokering.md),
   explicit linking and supervised recovery.
 
-## v0.11.0 candidate
-
-Evaluate GET and form POST authorization, compare the unmodified OpenID
-Foundation Basic plan with the [supported profile](oidc-client-setup.md),
-and exercise two applications and provider disable across replicas. Keep
-official module outcomes separate from local controls. The current Basic
-comparison has failures and missing results. There is no certification claim.
+- **v0.11.0** adds GET and form POST authorization for evaluation. Independent
+  verification exercised two applications and provider disable across replicas
+  within the [supported profile](oidc-client-setup.md). The OpenID Foundation
+  Basic plan recorded failures and missing results.
 
 ## Remaining work
 
