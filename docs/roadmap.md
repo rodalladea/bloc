@@ -1,45 +1,44 @@
 # roadmap
 
-This is an intended sequence, not a release commitment. The foundation and installation administrator
-access are implemented for development and evaluation; broader identity features
-remain planned. Open an issue to refine each milestone before implementation using the
-[BDD workflow](development-workflow.md). Record agreed examples and open questions
-before treating a milestone as an implementation task.
+bloc is available for development and evaluation. The [changelog](../CHANGELOG.md)
+tracks releases. The remaining work has no scheduled dates.
 
-1. **Foundation (current):** Rust/HTMX scaffold, local development, CI, contributor
-   policies, architecture and security requirements. Initial container/Helm
-   distribution is tracked by [issue #2](https://github.com/rodalladea/bloc/issues/2);
-   public availability depends on its release verification and GHCR bootstrap.
-2. **Identity core:** storage ADR and migrations, realm isolation, user lifecycle,
-   password hashing, verified recovery, sessions, audit events, admin permissions.
-3. **OIDC/OAuth issuer:** client registration and exact redirect validation,
-   discovery/JWKS, authorization code with PKCE, consent/scopes, token validation,
-   refresh rotation/revocation, signing-key lifecycle, conformance tests.
-   The [first realm sign-in behavior](behaviors/realm-oidc-sign-in.md) and
-   [proposed issuer decision](adr/0009-realm-oidc-issuer.md) cover the first
-   confidential web client. Product implementation is pending.
-4. **Provider brokering:** configurable OIDC providers, enabled-provider selection
-   in login, safe callback handling, explicit linking/unlinking, secret management.
-   Provider-specific OAuth login needs provider-specific identity verification.
-5. **SAML federation:** separately scoped SP and IdP support, metadata, hardened
-   XML/signature validation, replay prevention, certificate rotation, interoperability.
-6. **Operational readiness:** deployment guidance, backups and restore tests, rate
-   limits, observability with redaction, MFA/passkeys, accessibility and security
-   review, compatibility and release support policy.
+## Implemented for evaluation
 
-No authentication release should precede security requirements for its shipped
-flows. Do not interpret this ordering as permission to defer those controls.
-
-Administrator access HTTP implementation provides shared sessions,
-setup, password change/recovery, request security and operations with source
-and integration tests. Acceptance requires source-matched native full-service
-measurements and independent verification. MFA must precede production authentication; no application-user
-identity protocol is delivered by this increment.
-
-Independent realm/user directory management now establishes immutable realm-bound
-identities and independent lifecycle states. The realm-user authentication
-increment adds credentials, registration, activation/reset links and My Account;
-its browser, native-capacity and independent security acceptance is still pending.
-Delegation and identity protocols remain planned. See the
+The Rust and HTMX foundation includes installation administrator access,
+PostgreSQL storage, container and Helm distribution, a realm directory,
+realm credentials and sessions, My Account, recovery and local MFA. See the
 [directory runbook](realm-user-management.md) and
-[realm authentication acceptance](realm-user-authentication.md).
+[realm authentication acceptance](realm-user-authentication.md) for operational
+requirements and open acceptance work.
+
+- **v0.8.0** introduced the [realm OIDC issuer](behaviors/realm-oidc-sign-in.md)
+  for confidential web clients. [ADR 0009](adr/0009-realm-oidc-issuer.md)
+  remains proposed.
+- **v0.9.0** added [per-application setup](oidc-client-setup.md), discovery
+  guidance and a downloadable configuration without credentials.
+- **v0.10.0** added [upstream OIDC brokering](behaviors/realm-oidc-identity-brokering.md),
+  explicit linking and supervised recovery.
+
+## v0.11.0 candidate
+
+Evaluate GET and form POST authorization, compare the unmodified OpenID
+Foundation Basic plan with the [supported profile](oidc-client-setup.md),
+and exercise two applications and provider disable across replicas. Keep
+official module outcomes separate from local controls. The current Basic
+comparison has failures and missing results. There is no certification claim.
+
+## Remaining work
+
+- Resolve missing supported-profile evidence and obtain maintainer review of
+  the running [issuer](realm-oidc-operations.md), both Keycloak journeys and
+  [emergency disable](realm-oidc-broker-operations.md) before any pilot.
+  Production approval requires separate security and operational acceptance,
+  including recovery, capacity, accessibility and release support.
+- Scope broader OAuth grants, refresh rotation and revocation, other provider
+  types and SAML federation independently. SAML needs hardened XML and
+  signature validation, metadata, replay prevention and certificate rotation.
+
+Use the [BDD workflow](development-workflow.md) to record examples and open
+questions before implementing further milestones. Security controls apply to
+each shipped flow.

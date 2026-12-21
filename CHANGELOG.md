@@ -5,6 +5,12 @@ Versioning; pre-1.0 APIs and configuration may change between minor releases.
 
 ## Unreleased
 
+### Added
+
+- The v0.11.0 interoperability candidate accepts OIDC authorization requests by
+  GET or form POST. Both require S256 PKCE and return query responses. The
+  issuer and broker remain evaluation only. The official Basic plan did not pass.
+
 ## 0.10.0 - 2026-12-15
 
 ### Added

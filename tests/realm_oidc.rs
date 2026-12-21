@@ -1082,6 +1082,35 @@ async fn oidc_authorize_shared_admission() {
     let (status, _, headers) = second.request("GET", &request, &[]).await;
     assert_eq!(status, 429);
     assert!(headers.contains_key("retry-after"));
+    let mut a = Browser::new(&f).await;
+    let mut b = Browser::new(&f).await;
+    let (path, body) = request.split_once('?').unwrap();
+    for n in 0..22 {
+        let client = if n % 2 == 0 { &mut a } else { &mut b };
+        let headers = &[("x-forwarded-for", "192.0.2.75")];
+        let (status, _, response) = if n % 2 == 0 {
+            client.request_headers("GET", &request, &[], headers).await
+        } else {
+            client
+                .request_encoded("POST", path, body.into(), headers)
+                .await
+        };
+        assert_eq!(response["cache-control"], "no-store");
+        if n < 20 {
+            assert_eq!(status, 400);
+        } else {
+            assert_eq!(status, 429);
+            assert!(
+                (1..=60).contains(
+                    &response["retry-after"]
+                        .to_str()
+                        .unwrap()
+                        .parse::<u32>()
+                        .unwrap()
+                )
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -2246,6 +2275,26 @@ async fn oidc_c30() {
         assert_eq!(status, 200, "{body}");
         let info: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(info["sub"], claims["sub"]);
+        let path = format!("/realms/{REALM}/oidc/userinfo");
+        let (status, posted, _) =
+            t.b.request_headers(
+                "POST",
+                &path,
+                &[],
+                &[("authorization", &format!("Bearer {token}"))],
+            )
+            .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&posted).unwrap(),
+            info
+        );
+        let (status, rejected, _) = t.b.request("POST", &path, &[("access_token", token)]).await;
+        assert_eq!(status, 401);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&rejected).unwrap()["error"],
+            "invalid_token"
+        );
         if scope == "openid" {
             assert!(info.get("name").is_none());
             assert!(info.get("email").is_none());
@@ -2267,6 +2316,32 @@ async fn oidc_c30() {
             let info: serde_json::Value = serde_json::from_str(&body).unwrap();
             assert!(info.get("name").is_none());
         }
+        // A code request without a nonce still requires the exact S256 verifier.
+        use sha2::{Digest, Sha256};
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(t.verifier.as_bytes()));
+        let request = authorization(&t.client, &t.callback, scope)
+            .replace("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ", &challenge);
+        let (status, _, headers) = authorization_entry(&mut t.b, "POST", &request).await;
+        assert_eq!(status, 303);
+        let callback = url::Url::parse(headers["location"].to_str().unwrap()).unwrap();
+        t.code = callback
+            .query_pairs()
+            .find(|(name, _)| name == "code")
+            .unwrap()
+            .1
+            .into_owned();
+        let (status, body) = exchange_fixture(&mut t).await;
+        assert_eq!(status, 200);
+        let issued: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let id = issued["id_token"].as_str().unwrap();
+        let no_nonce: serde_json::Value = serde_json::from_slice(
+            &URL_SAFE_NO_PAD
+                .decode(id.split('.').nth(1).unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(no_nonce.get("nonce").is_none());
+        assert_eq!(no_nonce["sub"], info["sub"]);
         let _ = std::fs::remove_dir_all(t.dir);
     }
 }
@@ -2935,18 +3010,28 @@ async fn oidc_c42() {
 #[tokio::test]
 #[ignore = "TLS fixture"]
 async fn oidc_c12() {
+    freshness_proof("oidcmaxage12", "GET").await;
+}
+
+#[tokio::test]
+#[ignore = "TLS fixture"]
+async fn oidc_form_freshness() {
+    freshness_proof("oidcformfresh", "POST").await;
+}
+
+async fn freshness_proof(name: &str, method: &str) {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use sha2::{Digest, Sha256};
-    let mut t = token_fixture("oidcmaxage12", "openid").await;
+    let mut t = token_fixture(name, "openid").await;
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(t.verifier.as_bytes()));
     let auth = authorization(&t.client, &t.callback, "openid")
         .replace("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ", &challenge);
+    let auth = format!("{auth}&nonce=fresh-nonce");
     let session =
         bloc::request_security::digest(&t.b.cookies[&format!("__Host-bloc-realm-{REALM}")]);
     let old:i64=sqlx::query_scalar("SELECT floor(extract(epoch FROM password_verified_at))::bigint FROM bloc.realm_user_session WHERE session_digest=$1").bind(session.as_slice()).fetch_one(&t.f.admin).await.unwrap();
     let (status, html, headers) =
-        t.b.request("GET", &format!("{auth}&max_age=3600"), &[])
-            .await;
+        authorization_entry(&mut t.b, method, &format!("{auth}&max_age=3600")).await;
     assert!(status.is_redirection(), "{html}");
     let redirect = url::Url::parse(headers["location"].to_str().unwrap()).unwrap();
     t.code = redirect
@@ -2965,6 +3050,7 @@ async fn oidc_c12() {
             .unwrap(),
     )
     .unwrap();
+    assert_eq!(claims["nonce"], "fresh-nonce");
     assert_eq!(claims["auth_time"], old);
     sqlx::query("UPDATE bloc.realm_user_session SET password_verified_at=clock_timestamp()-interval '2 hours' WHERE session_digest=$1").bind(session.as_slice()).execute(&t.f.admin).await.unwrap();
     // max_age now reads the typed primary proof, not only the session mirror.
@@ -2973,7 +3059,8 @@ async fn oidc_c12() {
         .execute(&t.f.admin)
         .await
         .unwrap();
-    let (status, html, headers) = t.b.request("GET", &format!("{auth}&max_age=10"), &[]).await;
+    let (status, html, headers) =
+        authorization_entry(&mut t.b, method, &format!("{auth}&max_age=10")).await;
     assert!(status.is_redirection(), "{html}");
     assert_eq!(headers["location"], format!("/realms/{REALM}/login"));
     let login = format!("/realms/{REALM}/login");
@@ -3016,10 +3103,10 @@ async fn oidc_c12() {
             .unwrap(),
     )
     .unwrap();
+    assert_eq!(claims["nonce"], "fresh-nonce");
     assert_eq!(claims["auth_time"], fresh);
     let (status, html, headers) =
-        t.b.request("GET", &format!("{auth}&prompt=login"), &[])
-            .await;
+        authorization_entry(&mut t.b, method, &format!("{auth}&prompt=login")).await;
     assert!(status.is_redirection(), "{html}");
     assert_eq!(headers["location"], format!("/realms/{REALM}/login"));
     let csrf = t.b.token(&login).await;
@@ -3046,6 +3133,25 @@ async fn oidc_c12() {
     assert_eq!(status, 303, "{html}");
     let callback = url::Url::parse(headers["location"].to_str().unwrap()).unwrap();
     assert!(callback.query_pairs().any(|(key, _)| key == "code"));
+    t.code = callback
+        .query_pairs()
+        .find(|(k, _)| k == "code")
+        .unwrap()
+        .1
+        .into_owned();
+    let prompt_time:i64=sqlx::query_scalar("SELECT floor(extract(epoch FROM password_verified_at))::bigint FROM bloc.realm_user_session WHERE session_digest=$1").bind(prompt_session.as_slice()).fetch_one(&t.f.admin).await.unwrap();
+    let (status, body) = exchange_fixture(&mut t).await;
+    assert_eq!(status, 200);
+    let issued: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let jwt = issued["id_token"].as_str().unwrap();
+    let claims: serde_json::Value = serde_json::from_slice(
+        &URL_SAFE_NO_PAD
+            .decode(jwt.split('.').nth(1).unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(claims["nonce"], "fresh-nonce");
+    assert_eq!(claims["auth_time"], prompt_time);
     let _ = std::fs::remove_dir_all(t.dir);
 }
 
@@ -4657,6 +4763,15 @@ async fn browser_oidc_reference() {
     assert_eq!(rp["old_sub"], rp["restore_sub"]);
 }
 
+// C35 and C38 inspect the same live journey when batched in one test process.
+// An exact invocation always starts its own browser, database and services.
+async fn rollover_journey() -> &'static serde_json::Value {
+    static JOURNEY: tokio::sync::OnceCell<serde_json::Value> = tokio::sync::OnceCell::const_new();
+    JOURNEY
+        .get_or_init(|| reference_browser_proof("oidcrolloverbrowser"))
+        .await
+}
+
 #[tokio::test]
 #[ignore = "warm reference client, TLS proxy and browser"]
 async fn oidc_c35() {
@@ -4671,7 +4786,7 @@ async fn oidc_c35() {
     assert!(overlap.before_retirement.contains("first"));
     assert!(!overlap.after_retirement.contains("first"));
     assert!(overlap.after_retirement.contains("next"));
-    let rp = reference_browser_proof("oidcc35browser").await;
+    let rp = rollover_journey().await;
     assert_eq!(rp["old_kid"], "first");
     assert_eq!(rp["new_kid"], "next");
     assert_eq!(rp["old_signature_verified"], true);
@@ -4679,17 +4794,41 @@ async fn oidc_c35() {
     assert_eq!(rp["old_sub"], rp["new_sub"]);
 }
 
+// The live component only. Full C38 also requires official acceptance and maintainer review.
+#[tokio::test]
+#[ignore = "live realm MFA, separate-origin RP, TLS, guarded rollover and restore"]
+async fn oidc_c38() {
+    let rp = rollover_journey().await;
+    assert_eq!(rp["notices_acknowledged"], 2);
+    assert_eq!(rp["both_approvals"], true);
+    assert_eq!(rp["old_signature_verified"], true);
+    assert_eq!(rp["new_signature_verified"], true);
+    assert_eq!(rp["old_kid"], "first");
+    assert_eq!(rp["new_kid"], "next");
+    assert_eq!(rp["fenced_status"], 503);
+    assert_eq!(rp["restored_issuer"], true);
+    assert!(rp["old_sub"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(rp["old_sub"], rp["new_sub"]);
+    assert_eq!(rp["old_sub"], rp["restore_sub"]);
+}
+
 #[tokio::test]
 #[ignore = "external OpenID Foundation conformance-suite and TLS fixture"]
 async fn oidc_oidf_provider_plan() {
     let mut t = token_fixture("oidcoidfsuite", "openid").await;
     let callback = "https://suite.example.test:18443/test/a/bloc/callback";
-    let (status, html) = register(&mut t.b, callback).await;
-    assert_eq!(status, 200, "{html}");
-    let client = value(&html, "client-id").to_owned();
-    let secret = value(&html, "client-secret").to_owned();
-    let (status, html) = save(&mut t.b, &client, "1", callback, true, "admin", true).await;
-    assert_eq!(status, 303, "{html}");
+    let mut registrations = Vec::new();
+    // Keep both Basic roles distinct. The third is a negative control:
+    // this issuer does not support credentials in the token request body.
+    for _ in 0..3 {
+        let (status, html) = register(&mut t.b, callback).await;
+        assert_eq!(status, 200);
+        let client = value(&html, "client-id").to_owned();
+        let secret = value(&html, "client-secret").to_owned();
+        let (status, _) = save(&mut t.b, &client, "1", callback, true, "admin", true).await;
+        assert_eq!(status, 303);
+        registrations.push((client, secret));
+    }
     let services = service_fixture::services_with_oidc(
         &t.f,
         service_fixture::Logs::Discard,
@@ -4701,21 +4840,23 @@ async fn oidc_oidf_provider_plan() {
         std::process::Command::new("python3")
             .arg(script)
             .env("BLOC_TEST_REALM", REALM)
-            .env("BLOC_TEST_CLIENT", client)
-            .env("BLOC_TEST_SECRET", secret)
+            .env("BLOC_TEST_CLIENT", &registrations[0].0)
+            .env("BLOC_TEST_SECRET", &registrations[0].1)
+            .env("BLOC_TEST_CLIENT2", &registrations[1].0)
+            .env("BLOC_TEST_SECRET2", &registrations[1].1)
+            .env("BLOC_TEST_BODY_CLIENT", &registrations[2].0)
+            .env("BLOC_TEST_BODY_SECRET", &registrations[2].1)
             .output()
             .unwrap()
     })
     .await
     .unwrap();
-    assert!(
-        output.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
     drop(services);
     let _ = std::fs::remove_dir_all(t.dir);
+    assert!(
+        output.status.success(),
+        "Official plan did not pass. Review the redacted module record."
+    );
 }
 
 #[tokio::test]
@@ -4758,3 +4899,6 @@ include!("realm_oidc/broker_ownership.rs");
 include!("realm_oidc/broker_account.rs");
 
 include!("realm_oidc/broker_sessions.rs");
+
+include!("realm_oidc/authorization_form.rs");
+include!("realm_oidc/interoperability.rs");

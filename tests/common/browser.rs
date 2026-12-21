@@ -54,6 +54,16 @@ impl Browser {
         let encoded = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(fields.iter().copied())
             .finish();
+        self.request_encoded(method, path, encoded, headers).await
+    }
+
+    pub async fn request_encoded(
+        &mut self,
+        method: &str,
+        path: &str,
+        encoded: String,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, String, axum::http::HeaderMap) {
         let mut request = Request::builder()
             .method(method)
             .uri(path)

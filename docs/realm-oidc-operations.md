@@ -1,6 +1,6 @@
 # Realm OIDC signing operations
 
-Status: under implementation and verification. Do not expose this issuer to relying
+The v0.8.0 issuer remains evaluation only. Do not expose this issuer to relying
 parties until integrated authentication, MFA, rotation, recovery, protocol conformance,
 and the maintainer's security review have passed. The procedures below describe the
 current operator interface; they are not a production-readiness claim.
@@ -10,6 +10,21 @@ A realm's issuer is the configured canonical HTTPS origin followed by
 account identifiers. Preserve the canonical origin and back up the database,
 including the realm subject mappings and signing registry. Changing the origin or
 losing mappings can disconnect external accounts.
+
+## Interpreting the v0.11.0 comparison
+
+The static discovery Basic run on PostgreSQL 17 covered 35 module names.
+Two passed, three were skipped, one failed after finishing and 27 were
+interrupted with a failure. Two more were interrupted without a result
+after a local HTTP 400. Authorization denial does not exercise later token,
+code reuse or UserInfo checks. The [client profile](oidc-client-setup.md)
+explains the PKCE and client authentication differences. Preserve admission
+limits and exact callback checks when diagnosing failures.
+
+Use the [local test instructions](../README.md) for separate controls.
+The live issuer exercise includes MFA, both approval modes, guarded rotation,
+restore and simulated compromise notifications. These controls do not grant
+official plan acceptance or substitute for the maintainer's live review.
 
 ## Mounted keys and operator access
 

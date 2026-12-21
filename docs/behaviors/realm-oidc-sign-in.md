@@ -1,6 +1,6 @@
 # Realm OIDC sign-in
 
-Status: implementation under validation; independent review and acceptance remain open. The maintainer
+The v0.8.0 issuer and v0.9.0 application setup remain under evaluation. The maintainer
 confirmed per-application approval mode, scope limits, remembered consent,
 self-service revocation and reuse of a compliant realm session on 2026-11-29.
 Protocol and operator choices are proposed in [ADR 0009](../adr/0009-realm-oidc-issuer.md).
@@ -14,7 +14,11 @@ federated logout remain later roadmap work.
 
 ## Scenarios and verification
 
-Each row is a Given/When/Then example. The coverage column identifies integrated author tests; independent verification and maintainer review remain open.
+Each row is a Given/When/Then example. The coverage column identifies author tests.
+The [historical independent report at projects/bloc/.checks/realm-oidc-sign-in.verified.md](https://drive.catap.io/s/24c13732f9478655a99ae9cd3eac7dcbdf7ece27d9edd394?file=f6ae5a36902e6d40ffa2a541c43e4b5fb502f8ff1a56814d)
+proved 40 of 43 criteria. Keep that count separate from the v0.11.0
+candidate. Its `oidc_c38` exercises the integrated reference client on both
+database majors. Official acceptance and running maintainer review remain open.
 
 | ID | Given | When | Then | Integrated evidence |
 |---|---|---|---|---|
@@ -44,3 +48,17 @@ The
 walkthrough covers application settings, consent and My Account with synthetic
 data. The maintainer's review of the running bloc integration follows these
 examples and the [security requirements](../security.md).
+
+## Authorization entry · agreed for v0.11.0
+
+The maintainer confirmed the interoperability profile on 2026-12-16.
+[ADR 0011](../adr/0011-authorization-form-entry.md) records its transport boundary.
+The original issuer acceptance scenarios 01–14 and setup scenarios 15–17 remain separate.
+
+| ID | Given | When | Then | Integrated proof in the realm_oidc target |
+|---|---|---|---|---|
+| realm-oidc-18 | One enabled confidential client and an exact callback | The browser uses query GET or form POST | Both return the same query response semantics with a 303, issuer and state. Missing S256 fails before silent login or approval checks | oidc_form_equivalence |
+| realm-oidc-19 | An untrusted callback or ambiguous input | The caller mixes fields, repeats a decoded name, sends bad encoding or exceeds 16,384 encoded bytes | Local 400 without redirect or interaction. Exactly 16,384 bytes reach protocol validation | oidc_form_rejection |
+| realm-oidc-20 | A form arrives from another site without a cookie | The browser starts sign-in or later submits consent | Browser binding, MFA, CSRF, policy and single use apply. Refusal returns access_denied | oidc_form_interaction, oidc_c13, oidc_c25 |
+| realm-oidc-21 | An existing session | The client requests fresh authentication or permits reuse | The ID token reflects the satisfying event and nonce | oidc_form_freshness, oidc_c12 |
+| realm-oidc-22 | Two replicas share one source budget | The caller changes methods after 20 attempts within 60 seconds | 429 and Retry-After. Responses retain no-store | oidc_authorize_shared_admission |

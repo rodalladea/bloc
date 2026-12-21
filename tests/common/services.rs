@@ -50,19 +50,20 @@ pub fn spawn_service(
         .unwrap()
 }
 pub async fn services(f: &Fixture, logs: Logs) -> Services {
-    services_inner(f, logs, None).await
+    services_on_ports(f, logs, None, [31001, 31002]).await
 }
 pub async fn services_with_oidc(
     f: &Fixture,
     logs: Logs,
     oidc_keyring: &std::path::Path,
 ) -> Services {
-    services_inner(f, logs, Some(oidc_keyring)).await
+    services_on_ports(f, logs, Some(oidc_keyring), [31001, 31002]).await
 }
-async fn services_inner(
+pub async fn services_on_ports(
     f: &Fixture,
     logs: Logs,
     oidc_keyring: Option<&std::path::Path>,
+    ports: [u16; 2],
 ) -> Services {
     let directory = std::env::temp_dir().join(format!(
         "bloc-services-{}-{}",
@@ -78,7 +79,7 @@ async fn services_inner(
         std::fs::copy(source, directory.join("oidc-keyring")).unwrap();
     }
     let mut children = Vec::new();
-    for port in [31001, 31002] {
+    for port in ports {
         let child = spawn_service(f, &directory, port, logs);
         children.push(child);
     }
@@ -86,7 +87,7 @@ async fn services_inner(
         children,
         directory,
     };
-    for port in [31001, 31002] {
+    for port in ports {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         loop {
             if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {

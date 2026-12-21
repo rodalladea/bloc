@@ -192,6 +192,31 @@ python3 tests/run_storage.py \
 The client pins `openid-client` 6.9.1 and `jose` 6.2.18; it verifies a
 synthetic Keycloak realm through the local HTTPS proxy.
 
+For the v0.11.0 evaluation use the same TLS and reference options, a fresh
+external output directory per run and omit `--major` for PostgreSQL 17 and 18.
+Use a synthetic certificate covering bloc, rp, a and b under `example.test`.
+Run these selections separately with `--target realm_oidc` outside Actions.
+
+- `--oidc-issuer` runs the 43 numbered issuer tests and seven controls.
+  C35 and C38 share a live rollover and recovery journey in a batch. C38
+  tests only the automated component of acceptance.
+- `--proof browser_oidc_two_clients` uses two application origins and Keycloak.
+- `--proof browser_oidc_provider_cutoff` adds a second provider and pauses
+  only the disposable first provider. Both broker tests create their own
+  proxy for service ports 31011 and 31012 and use RP ports 4454 and 4445.
+
+For the separate unmodified Basic comparison, use a disposable local OIDF
+development suite with a private database and a trusted loopback HTTPS proxy
+at localhost port 18443 for `suite.example.test`. The suite must reach
+`bloc.example.test:4443` and its own HTTPS callback. Supply the fixture CA
+as `BLOC_TEST_TLS_CA`, set `BLOC_OIDF_HELPER=tests/support/oidf_basic.py`
+and point `BLOC_OIDF_OBSERVATIONS` at a new private file. Run
+`--proof oidc_oidf_provider_plan --major 17`. The helper runs the static
+discovery plan then one replay per unresolved pattern. A nonzero result
+requires inspecting the redacted inventory. A waiting module has no
+verdict. Keep raw suite data private and discard the fixture database.
+See the [comparison limits](docs/realm-oidc-operations.md).
+
 To check both executable/schema upgrade directions, build the current binary and
 run `python3 tests/directory_binary_compatibility.py --legacy-binary <retained-pre-directory-binary> --current-binary target/debug/bloc --output <new-external-directory>`.
 This snapshots both executables and uses disposable PostgreSQL 17/18 fixtures.
